@@ -1,0 +1,72 @@
+/* หน้าที่ของไฟล์นี้ กำหนดการแสดงผลของ Certificate รวมถึงการจัดวางและสถานะขององค์ประกอบในหน้านี้ */
+body {
+  margin: 0;
+  font-family: "Segoe UI", Arial, sans-serif;
+  background: #eef2f1;
+  color: #1f2937;
+}
+
+.cert-wrap {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 20px 16px 40px;
+}
+
+.cert-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.cert-actions a {
+  color: #0f766e;
+  text-decoration: none;
+}
+
+.cert-actions button {
+  background: #0f766e;
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 16px;
+  margin-left: 8px;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.cert-actions button.secondary {
+  background: #fff;
+  color: #0f766e;
+  border: 1px solid #0f766e;
+}
+
+/* The certificate is always a true A4 sheet (794 x 1123 px), scaled down from the top-left to fit narrow screens. */
+.cert-page {
+  width: 100%;
+  max-width: 794px;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 6px 28px rgba(6, 78, 59, 0.12);
+}
+
+.cert-frame {
+  display: block;
+  width: 794px;
+  height: 1123px;
+  border: 0;
+  background: #fff;
+  transform-origin: top left;
+}
+
+.cert-invalid {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-left: 4px solid #b91c1c;
+  background: #fef2f2;
+  color: #7f1d1d;
+  font-size: 0.9rem;
+}

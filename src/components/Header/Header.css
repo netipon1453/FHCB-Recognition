@@ -1,0 +1,249 @@
+/* หน้าที่ของไฟล์นี้ กำหนดการแสดงผลของ Header รวมถึงการจัดวางและสถานะขององค์ประกอบในหน้านี้ */
+:root {
+  --green-deep: #064e3b;
+  --green-main: #0f766e;
+  --green-light: #ecfdf5;
+  --text-main: #1f2937;
+  --border: #e5e7eb;
+  --white: #ffffff;
+}
+.site-header {
+  background: var(--white);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+}
+
+.header-main {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 16px 40px;
+  background: linear-gradient(135deg, #064e3b, #0f766e);
+}
+
+.logo-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  padding: 10px 14px;
+  border-radius: 18px;
+}
+
+.logo {
+  width: auto;
+  object-fit: contain;
+}
+
+.logo-cicot,
+.logo-halal,
+.logo-flag {
+  height: 76px;
+}
+
+.header-title {
+  color: white;
+}
+
+.header-title h1 {
+  margin: 0;
+  font-size: 1.8rem;
+  font-weight: 700;
+  color: #ffffff;
+  text-align: left;
+}
+
+.header-title p {
+  margin-top: 8px;
+  font-size: 1rem;
+  color: #ffffff;
+  text-align: left;
+}
+
+.navbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 40px;
+  background: white;
+  border-bottom: 1px solid var(--border);
+}
+
+.navbar a {
+  padding: 16px 18px;
+  text-decoration: none;
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.navbar a:hover {
+  color: var(--green-main);
+  background: var(--green-light);
+}
+
+.nav-register {
+  margin-left: auto;
+  color: var(--green-deep);
+}
+#Header {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  margin-bottom: 40px;
+}
+.nav-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 18px;
+  min-width: 0;
+}
+
+.nav-user-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--green-main);
+  color: var(--white);
+  font-weight: 700;
+  font-size: 0.82rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.nav-user-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.nav-user-name {
+  color: var(--text-main);
+  font-size: 0.85rem;
+  font-weight: 600;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-user-role {
+  color: #6b7280;
+  font-size: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .nav-user-meta {
+    display: none;
+  }
+}
+.nav-slot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+  padding-left: 8px;
+}
+
+.nav-slot > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.nav-slot > .detail-title {
+  flex-shrink: 1;
+  overflow: hidden;
+}
+
+.header-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 18px 6px 0;
+  min-width: 0;
+}
+
+.header-brand-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #c9a84c;
+  display: grid;
+  place-items: center;
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.header-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.header-brand-title {
+  color: var(--green-deep);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.header-brand-sub {
+  color: #9a7b1f;
+  font-size: 0.72rem;
+}
+
+@media (max-width: 640px) {
+  .header-brand-text {
+    display: none;
+  }
+}
+
+/* Phones: a compact header, so the page content starts near the top of the screen. */
+@media (max-width: 640px) {
+  #Header {
+    margin-bottom: 16px;
+  }
+  #Header .header-main {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  #Header .logo-group {
+    gap: 6px;
+    padding: 5px 8px;
+    border-radius: 12px;
+  }
+  #Header .logo-cicot,
+  #Header .logo-halal,
+  #Header .logo-flag {
+    height: 30px;
+  }
+  #Header .header-title {
+    flex: 1;
+    min-width: 150px;
+  }
+  #Header .header-title h1 {
+    font-size: 0.92rem;
+    line-height: 1.2;
+  }
+  #Header .header-title p {
+    margin-top: 2px;
+    font-size: 0.7rem;
+  }
+  #Header .navbar {
+    gap: 0;
+    padding: 0 6px;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+  #Header .navbar a {
+    padding: 10px 10px;
+    font-size: 0.82rem;
+    white-space: nowrap;
+  }
+}

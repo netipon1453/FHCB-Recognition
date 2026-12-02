@@ -1,0 +1,11 @@
+# หน้าที่ของไฟล์นี้ ระบุไฟล์ตั้งค่าเฉพาะเครื่อง ผล build และข้อมูลชั่วคราวที่ Git ควรข้าม
+node_modules
+dist
+.env
+.env.*
+!.env.example
+!.env.clone.example
+.netlify
+
+# local secrets from scripts/start-ollama-tunnel.mjs
+*.local.txt

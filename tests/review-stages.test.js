@@ -1,0 +1,71 @@
+// หน้าที่ของไฟล์นี้ ตรวจแถบขั้นตอนและกฎการล็อกปุ่มตัดสินในหน้าตรวจใบสมัคร
+// Run with: npm test   (no network, no database)
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { decisionOptions, reviewStages } from "../src/lib/reviewStages.js";
+
+const states = app => reviewStages(app).map(step => step.state);
+const open = result => result.filter(item => !item.locked).map(item => item.to);
+
+describe("reviewStages", () => {
+  test("marks where the application is", () => {
+    assert.deepEqual(states({ status: "pending" }), ["done", "current", "todo", "todo"]);
+    assert.deepEqual(states({ status: "correction" }), ["done", "wait", "todo", "todo"]);
+    assert.deepEqual(states({ status: "onsite" }), ["done", "done", "current", "todo"]);
+    assert.deepEqual(states({ status: "onsite_failed" }), ["done", "done", "wait", "todo"]);
+  });
+
+  test("an approval without a visit shows on-site as skipped", () => {
+    assert.deepEqual(states({ status: "approved", certificates: [{ kind: "full" }] }), ["done", "done", "skipped", "done"]);
+    assert.deepEqual(states({ status: "approved", certificates: [{ kind: "full" }, { kind: "provisional" }] }), ["done", "done", "done", "done"]);
+  });
+
+  test("a rejection is shown on the step where it happened", () => {
+    assert.deepEqual(states({ status: "rejected" }), ["done", "failed", "todo", "todo"]);
+    assert.deepEqual(states({ status: "rejected", certificates: [{ kind: "provisional" }] }), ["done", "done", "failed", "todo"]);
+  });
+});
+
+describe("decisionOptions", () => {
+  const base = { reviewsState: "ready", unchecked: [], aiFound: false };
+
+  test("nothing can be decided before the six forms are checked", () => {
+    const result = decisionOptions("review", { ...base, unchecked: [3, 4] });
+    assert.equal(result.length, 4);
+    assert.deepEqual(open(result), []);
+    assert.match(result[0].locked, /2 left/);
+    assert.deepEqual(open(decisionOptions("pending", { ...base, reviewsState: "loading" })), []);
+  });
+
+  test("points found by the AI check can be returned at once, and only that", () => {
+    const result = decisionOptions("review", { ...base, unchecked: [1], aiFound: true });
+    assert.deepEqual(open(result), ["correction"]);
+    assert.deepEqual(result.find(item => item.to === "correction").options, { skipFormCheck: true });
+  });
+
+  test("everything opens when the forms are checked, without skipping the form check", () => {
+    const result = decisionOptions("review", { ...base, aiFound: true });
+    assert.deepEqual(open(result), ["approved", "onsite", "correction", "rejected"]);
+    assert.ok(result.every(item => !item.options));
+  });
+
+  test("an AI check that passed stands in for the forms, but not over a form flagged by hand", () => {
+    assert.deepEqual(open(decisionOptions("review", { ...base, unchecked: [1, 2], aiPassed: true })), ["approved", "onsite", "correction", "rejected"]);
+    assert.deepEqual(open(decisionOptions("review", { ...base, unchecked: [2], flagged: [1], aiPassed: true })), ["correction", "rejected"]);
+    assert.deepEqual(open(decisionOptions("review", { ...base, reviewsState: "loading", aiPassed: true })), []);
+  });
+
+  test("a form that needs a fix stops a pass, not a return or a rejection", () => {
+    const result = decisionOptions("review", { ...base, flagged: [1] });
+    assert.deepEqual(open(result), ["correction", "rejected"]);
+    assert.match(result[0].locked, /1 form needs a fix/);
+  });
+
+  test("every later status keeps its own decisions", () => {
+    assert.deepEqual(open(decisionOptions("correction", base)), ["review", "rejected"]);
+    assert.deepEqual(open(decisionOptions("onsite", base)), ["approved", "onsite_failed"]);
+    assert.deepEqual(open(decisionOptions("onsite_failed", base)), ["onsite", "rejected"]);
+    assert.deepEqual(open(decisionOptions("rejected", base)), ["pending"]);
+    assert.deepEqual(open(decisionOptions("approved", base)), ["review"]);
+  });
+});
