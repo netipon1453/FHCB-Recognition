@@ -1,0 +1,23 @@
+# หน้าที่ของไฟล์นี้ ให้ Netlify ใส่ header ความปลอดภัยให้ทุกหน้าของเว็บ (ไฟล์นี้ถูกคัดลอกไปไว้ที่รากของ dist ตอน build)
+#
+# Security headers for every page. Netlify already sends Strict-Transport-Security, so it is not repeated here.
+# tests/headers.test.js checks this file (run: npm test), including the two script hashes below.
+#
+# Content-Security-Policy, one directive at a time:
+#   default-src 'self'            everything not listed below may only come from this site
+#   script-src                    this site, Omise's card script, and two exact inline scripts (see the hashes below)
+#   style-src 'unsafe-inline'     React sets style="..." on many elements and SweetAlert adds a <style>; scripts are not affected
+#   img-src / frame-src           pictures and PDFs of applicants' files come from Supabase Storage (signed links), plus data:/blob: images
+#   connect-src                   the Supabase API and Realtime, and Omise (card token and charge)
+#   frame-ancestors 'none'        nobody may put this site in a frame (clickjacking); X-Frame-Options does the same for old browsers
+#   object-src 'none', base-uri, form-action    no plug-ins, no <base> tricks, forms only post to this site
+#
+# The two sha256 values are the inline <script> of the certificate and of the appointment letter (src/lib/certificateDocument.js and
+# src/lib/appointmentDocument.js). Those documents are shown in iframes (srcDoc) that inherit this policy, so without the hashes the
+# "shrink the text to fit one page" script would be blocked. If either script is edited, run npm test: it prints the new hash.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.omise.co 'sha256-th3ULwcNmMR2PlyoP49xqWKVX6itYB39cC8EYiiK14M=' 'sha256-Im9qQVK2bff0IzupqNwSOjiIUSEi8KaGz2LDMeCpvZ4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://ngqhytrozkblkfrkxwja.supabase.co; connect-src 'self' https://ngqhytrozkblkfrkxwja.supabase.co wss://ngqhytrozkblkfrkxwja.supabase.co https://vault.omise.co https://api.omise.co; frame-src 'self' blob: https://ngqhytrozkblkfrkxwja.supabase.co https://vault.omise.co; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=()

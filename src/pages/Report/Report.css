@@ -1,0 +1,59 @@
+/* หน้าที่ของไฟล์นี้ กำหนดการแสดงผลของ Report รวมถึงการจัดวางและสถานะขององค์ประกอบในหน้านี้ */
+body {
+  margin: 0;
+  font-family: "Segoe UI", Arial, sans-serif;
+  background: #eef2f1;
+  color: #1f2937;
+}
+
+.report-wrap {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 20px 16px 40px;
+}
+
+.report-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.report-actions a {
+  color: #0f766e;
+  text-decoration: none;
+}
+
+.report-actions button {
+  background: #0f766e;
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 16px;
+  margin-left: 8px;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.report-actions button.secondary {
+  background: #fff;
+  color: #0f766e;
+  border: 1px solid #0f766e;
+}
+
+.report-frame {
+  width: 100%;
+  height: 1100px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 6px 28px rgba(6, 78, 59, 0.12);
+}
+
+@media (max-width: 560px) {
+  .report-frame {
+    height: 1500px;
+  }
+}

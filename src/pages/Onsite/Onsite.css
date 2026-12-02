@@ -1,0 +1,211 @@
+/* หน้าที่ของไฟล์นี้ กำหนดการแสดงผลของ Onsite รวมถึงการจัดวางและสถานะขององค์ประกอบในหน้านี้ */
+body {
+  margin: 0;
+  font-family: "Segoe UI", Arial, sans-serif;
+  background: #f4f7f6;
+  color: #1f2937;
+}
+
+.onsite-wrap {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+.onsite-actions {
+  margin-bottom: 14px;
+}
+
+.onsite-actions a {
+  color: #0f766e;
+  text-decoration: none;
+}
+
+.onsite-letter-frame {
+  display: block;
+  width: 100%;
+  height: 80dvh;
+  min-height: 420px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+}
+
+a.onsite-button {
+  display: inline-block;
+  box-sizing: border-box;
+  text-align: center;
+  text-decoration: none;
+}
+
+.onsite-card {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 18px;
+  padding: 32px;
+  box-shadow: 0 12px 36px rgba(6, 78, 59, 0.06);
+  margin-bottom: 16px;
+}
+
+.onsite-card h1 {
+  margin: 0 0 4px;
+  font-size: 1.5rem;
+  color: #064e3b;
+}
+
+.onsite-card h2 {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+  color: #064e3b;
+}
+
+.onsite-muted {
+  color: #6b7280;
+  font-size: 0.88rem;
+}
+
+.onsite-note {
+  background: #f9fafb;
+  border-left: 3px solid #0f766e;
+  padding: 8px 12px;
+  white-space: pre-wrap;
+}
+
+.onsite-error {
+  color: #b91c1c;
+}
+
+.onsite-options {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.onsite-option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.onsite-option.selected {
+  border-color: #0f766e;
+  background: #ecfdf5;
+}
+
+.onsite-pick {
+  padding: 16px;
+  background: #f8faf9;
+  border: 1px solid #e1ebe7;
+  border-radius: 12px;
+}
+
+.onsite-intro { margin-top: 26px; border-top: 1px solid #e5eeea; padding-top: 24px; }
+.onsite-intro h2 { font-size: 1.2rem; margin-bottom: 6px; }
+.onsite-intro p { color: #536960; margin: 0 0 14px; line-height: 1.5; }
+.onsite-guidance { color: #17695c; background: #edf8f4; padding: 11px 14px; border-radius: 9px; font-size: 0.85rem; line-height: 1.5; }
+.onsite-guidance span { padding: 0 5px; color: #8cb6aa; }
+.onsite-date-options { gap: 10px; margin: 18px 0 24px; }
+.onsite-pick-heading { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; color: #174d40; font-size: 0.9rem; }
+.onsite-number { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; background: #dcefe8; color: #08715e; font-size: 0.78rem; font-weight: 700; }
+.onsite-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.onsite-fields label { display: grid; gap: 6px; color: #52665f; font-size: 0.8rem; font-weight: 600; min-width: 0; }
+.onsite-pick > .onsite-muted { display: block; margin-top: 10px; }
+
+.onsite-pick input,
+.onsite-pick select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font: inherit;
+  color: #1f2937;
+  background: white;
+}
+
+.onsite-pick input:focus-visible, .onsite-pick select:focus-visible, .onsite-textarea:focus-visible, .onsite-button:focus-visible { outline: 3px solid #99d9c9; outline-offset: 2px; }
+
+.onsite-list {
+  margin: 6px 0 0 18px;
+}
+
+.onsite-row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.onsite-button {
+  background: #0f766e;
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 18px;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.onsite-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.onsite-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #0f766e;
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+}
+
+.onsite-label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.onsite-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 90px;
+  padding: 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font: inherit;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 560px) {
+  .onsite-card { padding: 22px 18px; }
+  .onsite-fields { grid-template-columns: 1fr; }
+  .onsite-button { width: 100%; }
+}
+
+.onsite-confirmed {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin: 14px 0;
+}
+
+.onsite-when {
+  font-size: 1.15rem;
+  margin: 4px 0;
+}
+
+.onsite-past {
+  padding: 8px 0;
+  border-top: 1px solid #e5e7eb;
+  font-size: 0.92rem;
+}

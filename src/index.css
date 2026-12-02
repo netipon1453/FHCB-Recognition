@@ -1,0 +1,69 @@
+/* หน้าที่ของไฟล์นี้ กำหนดสไตล์กลาง ตัวแปรสี และองค์ประกอบที่ใช้ข้ามหน้า */
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+.page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-top: 0;
+}
+.page > #Header {
+  position: static;
+  flex: none;
+}
+
+.page > #Header .site-header {
+  position: static;
+  width: auto;
+}
+
+.page-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.swal2-popup {
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+
+.swal2-container {
+  z-index: 10000;
+}
+
+/* Admin dialogs (SweetAlert is attached to the body, outside the scoped page styles) */
+/* The "Return for correction" dialog */
+.rc-dialog .swal2-title { font-size: 1.45rem; text-align: left; padding: 0; }
+.rc-dialog .swal2-html-container { margin: 12px 0 0; padding: 0 2px; }
+.rc-body { text-align: left; font-size: .92rem; color: #1f2933; }
+.rc-subject { margin: 0 0 4px; font-weight: 700; }
+.rc-help { margin: 0 0 6px; color: #5b6660; font-size: .86rem; }
+.rc-section { margin: 18px 0 8px; padding-bottom: 6px; border-bottom: 1px solid #e3e8e5; font-size: 1rem; color: #0d4a2e; }
+.rc-group-title { margin: 8px 0 6px; font-size: .74rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #5b6660; }
+.rc-row { margin: 0 0 6px; padding: 9px 12px; border: 1px solid #dfe5e1; border-radius: 8px; background: #fff; }
+.rc-row.on { border-color: #d6a400; background: #fffbea; }
+.rc-pick { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.rc-pick input { width: 18px; height: 18px; flex: none; }
+.rc-name { font-weight: 600; }
+.rc-tag { margin-left: auto; font-size: .76rem; }
+.rc-bad { color: #b91c1c; font-weight: 700; }
+.rc-ai, .rc-flag { color: #8a5a00; font-weight: 700; }
+.rc-reason { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 8px 10px; border: 1px solid #cfd6d2; border-radius: 6px; font: inherit; font-size: .88rem; }
+.rc-reason[hidden] { display: none; }
+.rc-rest { margin: 8px 0 0; }
+.rc-rest > summary { padding: 6px 2px; color: #0d4a2e; font-weight: 600; cursor: pointer; }
+.rc-full { display: block; margin: 14px 0 0; padding: 10px 12px; border: 1px dashed #b9c2bd; border-radius: 8px; cursor: pointer; }
+.rc-message { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #cfd6d2; border-radius: 6px; font: inherit; }
+.rc-count { position: sticky; bottom: 0; margin: 14px 0 0; padding: 8px 2px; background: #fff; color: #5b6660; font-size: .84rem; font-weight: 600; }
+
+.rc-dialog .rc-hint { margin: 4px 0 0; font-size: 0.78rem; color: #5b6b62; text-align: left; }

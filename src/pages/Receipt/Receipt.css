@@ -1,0 +1,75 @@
+/* หน้าที่ของไฟล์นี้ กำหนดการแสดงผลของ Receipt รวมถึงการจัดวางและสถานะขององค์ประกอบในหน้านี้ */
+body { margin: 0; background: #e9ebea; color: #111; font-family: "Noto Sans Thai", "Leelawadee UI", "Segoe UI", Tahoma, Arial, sans-serif; }
+.receipt-wrap { max-width: calc(210mm + 24px); margin: 0 auto; padding: 24px 12px 60px; }
+.receipt-actions { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 14px; }
+.receipt-actions a { color: #0d4a2e; font-weight: 600; text-decoration: none; }
+.receipt-actions button { background: #0d4a2e; color: #fff; border: 0; border-radius: 6px; padding: 10px 18px; font: inherit; font-weight: 600; cursor: pointer; }
+.receipt-actions button:hover { background: #1a7a45; }
+.receipt-actions :focus-visible { outline: 3px solid #c9a84c; outline-offset: 3px; }
+
+/* A plain receipt: letterhead, title with a rule, the two blocks of details, the fee lines, the total, the signature. Black on white. */
+.receipt { display: flex; flex-direction: column; box-sizing: border-box; width: 210mm; max-width: 100%; min-height: 297mm; margin: 0 auto; background: #fff; padding: 13mm 16mm 12mm; box-shadow: 0 1px 6px rgba(0, 0, 0, .18); font-size: .86rem; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+.receipt-letterhead { text-align: center; }
+.receipt-letterhead-img { display: block; width: 100%; height: auto; }
+.receipt-prog { font-size: .8rem; color: #333; }
+
+.receipt-title { margin: 20px 0 0; padding-bottom: 6px; text-align: center; font-size: 2rem; font-weight: 500; line-height: 1.2; border-bottom: 3px solid #111; }
+
+.receipt-info { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 28px; padding: 16px 2px 20px; }
+.receipt-info dl { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 12px; margin: 0; align-content: start; }
+.receipt-info dt { font-weight: 700; }
+.receipt-info dd { margin: 0; overflow-wrap: anywhere; }
+.receipt-info dd.big { font-size: 1rem; font-weight: 600; }
+.receipt-info dd.mono { font-family: Consolas, "Courier New", monospace; font-size: .78rem; }
+
+.receipt-items { width: 100%; border-collapse: collapse; border: 1px solid #111; }
+.receipt-items thead th { padding: 8px 12px; background: #111; color: #fff; font-weight: 600; text-align: left; }
+.receipt-items td { padding: 10px 12px; vertical-align: top; border-top: 1px solid #cfcfcf; }
+.receipt-items tbody tr:first-child td { border-top: 0; }
+.receipt-items .no { width: 48px; text-align: center; }
+.receipt-items .num { width: 150px; text-align: right; white-space: nowrap; }
+.receipt-items td strong { display: block; font-weight: 600; }
+.receipt-items .detail { display: block; margin-top: 2px; font-size: .78rem; color: #444; }
+
+.receipt-totals { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; margin-top: 14px; }
+.receipt-totals dl { display: grid; grid-template-columns: 1fr auto; gap: 5px 16px; margin: 0; padding-top: 10px; width: 100%; max-width: 240px; justify-self: end; }
+.receipt-totals dd { margin: 0; text-align: right; }
+.receipt-total { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 14px; border: 1px solid #111; }
+.receipt-total .label { font-weight: 600; }
+.receipt-total strong { font-size: 1.35rem; font-weight: 600; }
+.receipt-words { margin: 6px 0 0; text-align: right; font-weight: 600; font-size: .82rem; }
+
+.receipt-lower { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 32px; align-items: end; margin-top: auto; padding-top: 26px; }
+.receipt-ack p { margin: 0; font-size: .84rem; line-height: 1.6; }
+.receipt-signs { text-align: center; }
+.receipt-signs .role { margin: 4px 0 0; font-size: .8rem; font-weight: 600; color: #222; }
+.receipt-signs .line { border-top: 1.5px dashed #111; margin-top: 2px; }
+.receipt-signs .sig { display: block; margin: 4px auto 0; max-height: 62px; max-width: 220px; }
+.receipt-signs .space { height: 56px; }
+.receipt-signs .who { font-weight: 600; }
+.receipt-signs p { margin: 3px 0 0; }
+.receipt-signs .name { font-size: .85rem; }
+.receipt-signs .date { font-size: .78rem; color: #444; }
+.receipt-note { margin: 18px 0 0; padding-top: 10px; border-top: 1px solid #b9bdbb; font-size: .76rem; color: #444; }
+
+@media (max-width: 640px) {
+  .receipt-wrap { padding: 0 0 40px; }
+  .receipt-actions { padding: 12px; margin: 0; }
+  .receipt { width: 100%; min-height: 0; padding: 18px 14px; box-shadow: none; }
+  .receipt-title { font-size: 1.6rem; }
+  .receipt-info, .receipt-totals, .receipt-lower { grid-template-columns: 1fr; }
+  .receipt-info dl { grid-template-columns: 100px 1fr; }
+  .receipt-totals dl { justify-self: stretch; max-width: none; }
+}
+
+@media print {
+  /* The sheet has its own padding, so the page has no margin and the receipt is exactly one A4 page. */
+  @page { size: A4; margin: 0; }
+  html, body { background: #fff; height: auto; overflow: visible; }
+  .page-scroll { height: auto; overflow: visible; }
+  .receipt-actions { display: none; }
+  .receipt-wrap { max-width: none; padding: 0; }
+  .receipt { width: 210mm; height: 296mm; min-height: 0; padding: 13mm 16mm 12mm; margin: 0; box-shadow: none; overflow: hidden; break-inside: avoid; page-break-after: avoid; }
+}
+

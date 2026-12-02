@@ -1,0 +1,12 @@
+/* หน้าที่ของไฟล์นี้ กำหนดการแสดงผลของ Form6 รวมถึงการจัดวางและสถานะขององค์ประกอบในหน้านี้ */
+body {
+  margin: 0;
+  font-family: "Segoe UI", Arial, sans-serif;
+  background-color: #f4f6f8;
+  color: #333;
+}
+#Header[id] {
+  margin-bottom: 0;
+  background: white;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}

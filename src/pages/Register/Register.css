@@ -1,0 +1,280 @@
+/* หน้าที่ของไฟล์นี้ กำหนดการแสดงผลของ Register รวมถึงการจัดวางและสถานะขององค์ประกอบในหน้านี้ */
+:root {
+  --green-deep: #064e3b;
+  --green-main: #0f766e;
+  --green-light: #ecfdf5;
+  --text-main: #1f2937;
+  --border: #e5e7eb;
+  --white: #ffffff;
+}
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", Arial, sans-serif;
+  background-color: #f4f6f8;
+  color: #333;
+}
+
+header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 1000;
+  background: #fff;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+}
+
+.background-image {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 16px 40px;
+  background: linear-gradient(135deg, #064e3b, #0f766e);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  padding: 10px 14px;
+  border-radius: 18px;
+}
+
+.logo1,
+.logo2,
+.logo3 {
+  height: 76px;
+  width: auto;
+  object-fit: contain;
+  margin: 0;
+}
+
+.header-title {
+  color: #ffffff;
+  text-align: left;
+}
+
+.header-title h1 {
+  margin: 0;
+  font-size: 1.55rem;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: #ffffff;
+}
+
+.header-title p {
+  margin: 6px 0 0;
+  font-size: 0.95rem;
+  opacity: 0.9;
+  color: #ffffff;
+  text-align: left;
+}
+
+.navbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 40px;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.navbar a {
+  padding: 15px 18px;
+  text-decoration: none;
+  color: #1f2937;
+  font-weight: 600;
+  font-size: 0.92rem;
+  transition: 0.2s;
+}
+
+.navbar a:hover {
+  color: #0f766e;
+  background: #ecfdf5;
+}
+
+.register-container {
+  margin: 10px 20px;
+  padding: 50px 300px;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+  background-color: #f9f9f9;
+  text-align: center;
+}
+.type-channel input[type="text"],
+.type-channel input[type="Address"],
+.type-channel input[type="email"],
+.type-channel input[type="password"] {
+  width: 100%;
+  padding: 10px;
+  margin: 10px 0;
+  border: 1px solid #ccc;
+  border-radius: 3px;
+  box-sizing: border-box;
+  text-align: left;
+  display: block;
+}
+.type-channel label {
+  display: block;
+  margin-top: 10px;
+  font-weight: bold;
+  text-align: left;
+  display: block;
+}
+input[type="submit"] {
+  width: 10%;
+  height: 20px;
+  padding: auto;
+  background-color: rgb(61, 76, 240);
+  color: white;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 16px;
+  content: "Press here to get an account registered";
+}
+.tooltip {
+  position: relative;
+  background-color: none;
+  color: white;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.tooltip::after {
+  content: "Press here to get your account";
+  position: absolute;
+  bottom: -50%;
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: #fff;
+  color: red;
+  padding: 6px 10px;
+  border: 1px solid red;
+  border-radius: 4px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  font-size: 13px;
+  font-weight: bold;
+}
+.tooltip:hover::after {
+  opacity: 1;
+}
+.header-title {
+  color: #ffffff !important;
+}
+#Header[id] {
+  margin-bottom: 0;
+  background: white;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+.error-message {
+  background: #fee;
+  color: #c33;
+  padding: 12px;
+  border-radius: 4px;
+  margin-bottom: 15px;
+  border-left: 4px solid #c33;
+}
+.error-text {
+  color: #c33;
+  font-size: 12px;
+  display: block;
+  margin-top: 4px;
+}
+.password-strength {
+  margin-top: 8px;
+}
+.strength-bar {
+  height: 6px;
+  background: #e0e0e0;
+  border-radius: 3px;
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+.strength-bar-fill {
+  height: 100%;
+  width: 0%;
+  transition: all 0.3s;
+}
+.strength-weak {
+  background: #c33;
+}
+.strength-fair {
+  background: #f39c12;
+}
+.strength-good {
+  background: #f1c40f;
+}
+.strength-strong {
+  background: #0b6b3a;
+}
+
+.loading-spinner {
+  color: #0f766e;
+  font-weight: bold;
+  padding: 10px 0;
+}
+input.input-error {
+  border: 2px solid #c33 !important;
+}
+input.input-success {
+  border: 2px solid #0b6b3a !important;
+}
+.register-btn {
+  background: #0b6b3a;
+  color: white;
+  padding: 12px 30px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: bold;
+  width: 100%;
+  transition: 0.2s;
+}
+.register-btn:hover {
+  background: #0f8f4b;
+}
+
+/* Pop-up shown after registering: the e-mail must be confirmed before the first login. */
+.confirm-dialog {
+  max-width: 420px;
+  width: calc(100% - 32px);
+  padding: 28px;
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  border-radius: 16px;
+  background: #0b1a2b;
+  color: #e6f7ff;
+  text-align: center;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+
+.confirm-dialog::backdrop {
+  background: rgba(2, 8, 16, 0.75);
+}
+
+.confirm-dialog h3 {
+  margin: 0 0 12px;
+  color: #34d399;
+}
+
+.confirm-dialog p {
+  margin: 8px 0;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.confirm-dialog .confirm-hint {
+  color: #7d94a8;
+  font-size: 0.9rem;
+}
+
+.confirm-dialog .register-btn {
+  margin-top: 16px;
+}

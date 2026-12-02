@@ -1,0 +1,62 @@
+/* หน้าที่ของไฟล์นี้ กำหนดการแสดงผลของ Correct รวมถึงการจัดวางและสถานะขององค์ประกอบในหน้านี้ */
+body {
+  margin: 0;
+  font-family: "Segoe UI", Arial, sans-serif;
+  background-color: #f4f6f8;
+  color: #333;
+}
+#Header[id] {
+  margin-bottom: 0;
+  background: white;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+.correct-note {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-left: 4px solid #d97706;
+  background: #fff7ed;
+  white-space: pre-wrap;
+}
+.correct-actions {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.correct-actions a {
+  color: #0b6b3a;
+  font-weight: 600;
+}
+.correct-progress {
+  margin: 0 0 14px;
+  font-weight: 600;
+  color: #0b6b3a;
+}
+.correct-form-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+.correct-form-row p {
+  margin: 4px 0 0;
+  font-size: 0.88rem;
+  color: #555;
+}
+.correct-form-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+.correct-done {
+  color: #0b6b3a;
+  font-weight: 600;
+}
+.correct-todo {
+  color: #b45309;
+  font-weight: 600;
+}
