@@ -22,6 +22,15 @@ const STATUS_LABEL = {
   rejected: "Rejected",
 };
 
+// The statuses that can carry a message from the reviewer, and the heading it is shown under.
+const NOTE_LABEL = {
+  needs_correction: "Message from CICOT",
+  onsite_pending: "Message from CICOT",
+  onsite_failed: "What to fix before the next inspection",
+  approved: "Message from CICOT",
+  rejected: "Reason for rejection",
+};
+
 function paymentLabel(payments) {
   if (!payments.length) return "Not paid";
   if (payments.some(p => p.status === "successful")) return "Paid";
@@ -232,6 +241,12 @@ export default function Dashboard() {
                       <td data-label="Payment">{paymentLabel(app.payments || [])}</td>
                       <td data-label="Status">
                         <span className={`status-pill status-${app.status}`}>{statusLabel(app.status)}</span>
+                        {app.review_note && NOTE_LABEL[app.status] && (
+                          <div className="review-message">
+                            <strong>{NOTE_LABEL[app.status]}</strong>
+                            <p>{app.review_note}</p>
+                          </div>
+                        )}
                         {todo.filter(item => item.key === app.id).map(item => (
                           <div className="todo-card" key={item.key} role="status">
                             <strong>Waiting for you</strong>

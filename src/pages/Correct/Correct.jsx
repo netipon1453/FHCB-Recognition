@@ -8,7 +8,10 @@ import {
   acceptForField,
   clearCorrected,
   correctedForms,
+  dropFiles,
   fetchCorrectionRequest,
+  heldFiles,
+  holdFiles,
   isMultipleField,
   submitCorrections,
 } from "../../lib/corrections";
@@ -43,7 +46,12 @@ export default function Correct() {
   const completeDocuments = new Set(progress?.documents ?? []);
   const savedFor = field =>
     FORM_KEYS.flatMap(key => application?.[key]?.uploads || []).filter(upload => upload.field === field);
-  const uploads = useUploads(savedFor, field => setErrors(prev => (prev[field] ? { ...prev, [field]: "" } : prev)));
+  const uploads = useUploads(savedFor, field => setErrors(prev => (prev[field] ? { ...prev, [field]: "" } : prev)), heldFiles(applicationId));
+
+  useEffect(() => {
+    holdFiles(applicationId, uploads.chosen);
+    if (Object.values(uploads.chosen).some(list => list.length)) unsaved.mark();
+  }, [applicationId, uploads.chosen]);
 
   const total = items.length + forms.length;
   const finished = items.filter(item => uploads.files(item.field).length || completeDocuments.has(item.field)).length
@@ -76,6 +84,7 @@ export default function Correct() {
       return;
     }
     unsaved.clear();
+    dropFiles(application.id);
     clearCorrected(application.id);
     draft.clear();
     await notifySuccess("Your corrections were sent for review. No new payment is needed.");
@@ -176,7 +185,7 @@ export default function Correct() {
       </p>
 
       {items.length > 0 && (
-        <Section title="Documents to replace" description="Upload a new file for each outstanding document. Files already saved in this round can be kept.">
+        <Section title="Documents to replace" description="Choose a new file for each outstanding document. They are sent when you press Resubmit for review. Files already saved in this round can be kept.">
           {items.map(item => (
             <UploadSlot
               key={item.field}
