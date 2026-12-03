@@ -484,3 +484,10 @@
     font-size: 0.8rem;
   }
 }
+
+/* Long headings such as "Regulation/Fatwa/Standards/Guidelines" have no spaces: let them break on narrow screens. */
+.fk-title h1,
+.fk-card-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

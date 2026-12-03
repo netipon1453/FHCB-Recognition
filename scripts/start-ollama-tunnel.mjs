@@ -8,7 +8,7 @@
 //   2. starts "ngrok http 11434" in the background with that password;
 //   3. waits for ngrok to give the public address and prints the two values to paste into Supabase
 //      (Project > Edge Functions > Secrets):   OLLAMA_URL   and   OLLAMA_AUTHORIZATION
-// The values are also saved in ollama-tunnel.local.txt (ignored by git). Stop the tunnel with:   taskkill /IM ngrok.exe /F
+// The values are also saved in ollama-tunnel.local.txt and, as one paste-ready block, in ollama-secrets.local.txt (both ignored by git). Stop the tunnel with:   taskkill /IM ngrok.exe /F
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -46,7 +46,22 @@ if (!url) {
 }
 writeFileSync(new URL("../ollama-tunnel.local.txt", import.meta.url), JSON.stringify({ OLLAMA_URL: url, OLLAMA_AUTHORIZATION: header }, null, 2));
 
-console.log("\nThe tunnel is open. Put these two values in Supabase (Edge Functions > Secrets) and save:\n");
-console.log(`OLLAMA_URL            ${url}`);
-console.log(`OLLAMA_AUTHORIZATION  ${header}\n`);
-console.log("They are also in ollama-tunnel.local.txt. Keep this window's computer on while you use the AI check.");
+// Everything the AI check needs, as one block to paste into Supabase (Edge Functions > Secrets > "Add new secrets" accepts many
+// KEY=VALUE lines at once). To hand the system over: run this script on the computer that will host the AI, then paste this
+// file into the new Supabase project. Nothing else changes.
+const model = process.env.OLLAMA_MODEL || "qwen3.5:4b";
+const block = [
+  `OLLAMA_URL=${url}`,
+  `OLLAMA_AUTHORIZATION=${header}`,
+  `OLLAMA_MODEL=${model}`,
+  "OLLAMA_DISABLE_THINKING=true",
+  "AI_FILE_CONCURRENCY=1",
+  "MAX_DOC_CHARS=8000",
+  "MODEL_TIMEOUT_SECONDS=120",
+  "",
+].join("\n");
+writeFileSync(new URL("../ollama-secrets.local.txt", import.meta.url), block);
+
+console.log("\nThe tunnel is open. Everything the AI check needs is in ollama-secrets.local.txt (not committed).");
+console.log("Open that file, copy all of it, and paste it in Supabase: Edge Functions > Secrets > Add new secrets. Then save.");
+console.log("Keep this computer on (with Ollama running) while the AI check is used. Nothing needs deploying.");

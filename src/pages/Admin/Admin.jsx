@@ -148,6 +148,15 @@ export default function Admin() {
   const { session } = useAuth();
   const email = session?.user.email ?? "";
   const openedId = useMatch("/admin/applications/:id")?.params.id;
+  // On narrow screens the sidebar is a drawer opened by the Menu button (see Admin.css).
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = event => event.key === "Escape" && setMenuOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
 
   useEffect(() => {
     if (view !== "dashboard" || openedId) return;
@@ -273,7 +282,22 @@ export default function Admin() {
   return (
     <Page name="admin">
       <div className="admin-layout">
-        <aside className="sidebar">
+        <div className="admin-menubar">
+          <button type="button" className="admin-menu-btn" onClick={() => setMenuOpen(true)} aria-expanded={menuOpen} aria-controls="admin-sidebar">
+            ☰ Menu
+            {needsAction > 0 && <span className="nav-badge needs-action" title="Waiting for your action">{needsAction}</span>}
+          </button>
+          <span>{openedId ? "Application" : VIEW_TITLES[view]}</span>
+        </div>
+        {menuOpen && <div className="admin-backdrop" onClick={() => setMenuOpen(false)} />}
+        <aside
+          id="admin-sidebar"
+          className={`sidebar${menuOpen ? " open" : ""}`}
+          onClick={event => event.target.closest("a, button") && setMenuOpen(false)}
+        >
+          <button type="button" className="admin-menu-close" aria-label="Close menu">
+            ✕ Close
+          </button>
           <nav className="sidebar-nav">
             {NAV_GROUPS.map(group => (
               <div key={group.label}>

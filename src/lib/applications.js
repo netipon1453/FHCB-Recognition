@@ -15,10 +15,10 @@ async function uploadFiles(applicationId, formKey, files) {
 
   const uploads = [];
   for (const [index, { field, file }] of files.entries()) {
-    const path = `${session.user.id}/${applicationId}/${formKey}/${safeName(field)}/${index}-${safeName(file.name)}`;
+    const path = `${session.user.id}/${applicationId}/${formKey}/${safeName(field)}/${crypto.randomUUID()}-${index}-${safeName(file.name)}`;
     const { error } = await supabase.storage
       .from(BUCKET)
-      .upload(path, file, { upsert: true, contentType: file.type || undefined });
+      .upload(path, file, { upsert: false, contentType: file.type || undefined });
     if (error) throw error;
     uploads.push({ field, name: file.name, path });
   }
@@ -29,6 +29,7 @@ async function uploadFiles(applicationId, formKey, files) {
 // ไฟล์ที่ยังใช้ต่อจะอยู่ใน keepUploads ส่วนช่องที่อัปโหลดใหม่แทนรายการเดิมของช่องนั้น
 export async function saveFormStep({ formKey, step, data, files = [], keepUploads = [], createIfMissing = false }) {
   let applicationId = draft.id;
+  let correcting = false;
 
   const withKept = keepUploads.length ? { ...data, uploads: keepUploads } : data;
 
@@ -55,11 +56,21 @@ export async function saveFormStep({ formKey, step, data, files = [], keepUpload
     draft.set(created);
     applicationId = created.id;
   } else {
-    const { data: current } = await supabase
+    const { data: current, error: readError } = await supabase
       .from("fhcb_applications")
       .select("current_step, status")
       .eq("id", applicationId)
       .maybeSingle();
+    if (readError || !current) {
+      notifyError("Unable to load the current application. Your changes were not saved.");
+      return { ok: false };
+    }
+    correcting = current.status === "needs_correction";
+    if (current.status !== "draft" && !correcting) {
+      draft.clear();
+      notifyWarning("This application can no longer be edited. Your changes were not saved.");
+      return { ok: false, locked: true };
+    }
     const { data: updated, error } = await supabase
       .from("fhcb_applications")
       .update({
@@ -69,6 +80,7 @@ export async function saveFormStep({ formKey, step, data, files = [], keepUpload
         updated_at: new Date().toISOString(),
       })
       .eq("id", applicationId)
+      .eq("status", current.status)
       .select("id");
     if (error) {
       notifyError("Unable to save draft");
@@ -83,7 +95,6 @@ export async function saveFormStep({ formKey, step, data, files = [], keepUpload
       notifyWarning("This application has already been submitted and can no longer be edited. Your changes were not saved.");
       return { ok: false, locked: true };
     }
-    if (current?.status === "needs_correction") markFormCorrected(applicationId, formKey);
   }
 
   if (files.length) {
@@ -91,11 +102,18 @@ export async function saveFormStep({ formKey, step, data, files = [], keepUpload
       const uploaded = await uploadFiles(applicationId, formKey, files);
       const replaced = new Set(uploaded.map(upload => upload.field));
       const uploads = [...keepUploads.filter(upload => !replaced.has(upload.field)), ...uploaded];
-      const { error } = await supabase
+      const { data: attached, error } = await supabase
         .from("fhcb_applications")
-        .update({ [formKey]: { ...data, uploads } })
-        .eq("id", applicationId);
+        .update({ [formKey]: { ...data, uploads }, updated_at: new Date().toISOString() })
+        .eq("id", applicationId)
+        .eq("status", correcting ? "needs_correction" : "draft")
+        .select("id");
       if (error) throw error;
+      if (!attached?.length) {
+        notifyWarning("The application changed before the files could be attached. Reload the dashboard before trying again.");
+        return { ok: false, locked: true };
+      }
+      if (correcting) markFormCorrected(applicationId, formKey);
       return { ok: true, uploads };
     } catch (uploadError) {
       notifyError("Draft saved, but a file could not be uploaded. Please try again.");
@@ -104,5 +122,6 @@ export async function saveFormStep({ formKey, step, data, files = [], keepUpload
     }
   }
 
+  if (correcting) markFormCorrected(applicationId, formKey);
   return { ok: true, uploads: keepUploads };
 }

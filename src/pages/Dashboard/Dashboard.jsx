@@ -224,13 +224,13 @@ export default function Dashboard() {
                 ) : (
                   apps.map(app => (
                     <tr key={app.id}>
-                      <td>
+                      <td data-label="Application ID">
                         <strong>{app.application_code}</strong>
                       </td>
-                      <td>{app.form1?.company_name || "-"}</td>
-                      <td>{app.current_step} / 6</td>
-                      <td>{paymentLabel(app.payments || [])}</td>
-                      <td>
+                      <td data-label="Organisation">{app.form1?.company_name || "-"}</td>
+                      <td data-label="Step">{app.current_step} / 6</td>
+                      <td data-label="Payment">{paymentLabel(app.payments || [])}</td>
+                      <td data-label="Status">
                         <span className={`status-pill status-${app.status}`}>{statusLabel(app.status)}</span>
                         {todo.filter(item => item.key === app.id).map(item => (
                           <div className="todo-card" key={item.key} role="status">
@@ -274,8 +274,8 @@ export default function Dashboard() {
                           );
                         })()}
                       </td>
-                      <td>{new Date(app.updated_at).toLocaleDateString("en-GB")}</td>
-                      <td>
+                      <td data-label="Last Updated">{new Date(app.updated_at).toLocaleDateString("en-GB")}</td>
+                      <td data-label="Actions">
                         <div className="dashboard-actions">
                         {app.status === "draft" && (
                           <Link to={`/apply/${Math.min(app.current_step + 1, 6)}`}>Continue</Link>

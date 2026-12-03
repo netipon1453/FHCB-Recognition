@@ -384,8 +384,10 @@ input.input-success {
     font-size: 0.85rem;
     line-height: 1.25;
   }
+  /* all menu links stay in view, on a second line if needed */
   .navbar {
-    overflow-x: auto;
+    flex-wrap: wrap;
+    justify-content: center;
   }
   .navbar a {
     padding: 10px 10px;

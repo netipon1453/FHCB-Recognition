@@ -11,6 +11,20 @@ The AI check calls Ollama through two Supabase secrets, so moving it to another 
 
 Set them in Supabase: Edge Functions > Secrets. A new value is used by the next call; nothing needs deploying.
 
+## Quick way: connect (or hand over) the AI in 3 steps
+
+The same three steps work for your own Supabase project today and for the customer's project later. Only the Supabase project you paste into changes.
+
+1. On the computer that will host the AI (Ollama installed, `ollama pull qwen3.5:4b` done, ngrok signed in once with `ngrok config add-authtoken ...`), run:
+   ```powershell
+   node scripts/start-ollama-tunnel.mjs
+   ```
+   It opens a password-protected tunnel and writes **`ollama-secrets.local.txt`** (not committed): the address, the password and the model settings in one block.
+2. Open that file and copy all of it.
+3. In the Supabase project: **Edge Functions > Secrets > Add new secrets**, paste the block, save. Nothing needs deploying; the next AI check uses it.
+
+To hand over to the customer: they create their own Supabase project, install the functions (see `secrets-guide.md`), and do step 3 in their project with the file from step 1. If the AI computer is moved to the customer, they run step 1 on their computer. Run step 1 again any time the address changed (ngrok gives a new one on each start, unless a fixed domain is set); stop the tunnel with `taskkill /IM ngrok.exe /F`.
+
 ## Use the rented Vast.ai machine (SAMPLE data only)
 
 Real applicant documents (CVs, degrees, IDs, photos) must not go to a rented marketplace machine unless the council has approved that host.

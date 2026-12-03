@@ -83,7 +83,7 @@ export function acceptForField(field) {
 export async function fetchCorrectionRequest(applicationId) {
   const { data: application, error } = await supabase
     .from("fhcb_applications")
-    .select("id, application_code, status, review_note, form1, form2, form3, form4, form5, form6")
+    .select("id, application_code, status, review_note, updated_at, form1, form2, form3, form4, form5, form6")
     .eq("id", applicationId)
     .maybeSingle();
   if (error) console.error(error);
@@ -103,14 +103,21 @@ export async function fetchCorrectionRequest(applicationId) {
   const formReasons = Object.fromEntries(reportItems.filter(item => FORM_KEYS.includes(item.form)).map(item => [item.form, { label: item.label, text: item.text }]));
   // Nothing specific was asked for (or the report is missing): the whole application can be corrected.
   const full = reportItems.some(item => item.form === "all");
-  return { application, items, forms, formReasons, full };
+  const { data: progress, error: progressError } = application.status === "needs_correction"
+    ? await supabase.rpc("correction_progress", { p_application_id: applicationId })
+    : { data: null, error: null };
+  const legacyServer = progressError?.code === "PGRST202";
+  return { application, items, forms, formReasons, full,
+    progress: progress ?? null,
+    progressUnavailable: application.status === "needs_correction" && !progress && !legacyServer,
+  };
 }
 
 async function uploadFiles(userId, applicationId, formKey, field, files) {
   const uploads = [];
   for (const [index, file] of files.entries()) {
-    const path = `${userId}/${applicationId}/${formKey}/${safeName(field)}/${index}-${safeName(file.name)}`;
-    const { error } = await supabase.storage.from(BUCKET).upload(path, file, { upsert: true, contentType: file.type || undefined });
+    const path = `${userId}/${applicationId}/${formKey}/${safeName(field)}/${crypto.randomUUID()}-${index}-${safeName(file.name)}`;
+    const { error } = await supabase.storage.from(BUCKET).upload(path, file, { upsert: false, contentType: file.type || undefined });
     if (error) throw error;
     uploads.push({ field, name: file.name, path });
   }
@@ -133,6 +140,7 @@ export async function submitCorrections(application, filesByField) {
       (byForm[formKey] ??= {})[field] = files;
     }
 
+    const changes = {};
     for (const [formKey, fields] of Object.entries(byForm)) {
       const added = [];
       for (const [field, files] of Object.entries(fields)) {
@@ -140,11 +148,18 @@ export async function submitCorrections(application, filesByField) {
       }
       const form = application[formKey] || {};
       const kept = (form.uploads || []).filter(upload => !(upload.field in fields));
-      const { error } = await supabase
-        .from("fhcb_applications")
-        .update({ [formKey]: { ...form, uploads: [...kept, ...added] }, updated_at: new Date().toISOString() })
-        .eq("id", application.id);
+      changes[formKey] = { ...form, uploads: [...kept, ...added] };
+    }
+
+    if (Object.keys(changes).length) {
+      let update = supabase.from("fhcb_applications")
+        .update({ ...changes, updated_at: new Date().toISOString() })
+        .eq("id", application.id)
+        .eq("status", "needs_correction");
+      if (application.updated_at) update = update.eq("updated_at", application.updated_at);
+      const { data, error } = await update.select("id");
       if (error) throw error;
+      if (!data?.length) return "The application changed while you were editing. Reload before resubmitting.";
     }
 
     const { error } = await supabase.rpc("resubmit_application", { p_application_id: application.id });
