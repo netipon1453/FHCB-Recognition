@@ -456,6 +456,9 @@ body {
   color: #6b7280;
 }
 
+.review-message { margin-top: 8px; max-width: 280px; padding: 8px 10px; border-left: 4px solid #08735f; border-radius: 8px; background: #f1f8f5; font-size: .82rem; color: #1f3d35; overflow-wrap: anywhere; }
+.review-message p { margin: 4px 0 0; white-space: pre-wrap; line-height: 1.45; }
+
 .dashboard-messages { margin-top: 10px; font-size: .82rem; color: #28564a; }
 .dashboard-messages summary { cursor: pointer; color: #08735f; font-weight: 600; }
 .dashboard-messages summary:focus-visible { outline: 2px solid #80cdb5; outline-offset: 3px; }

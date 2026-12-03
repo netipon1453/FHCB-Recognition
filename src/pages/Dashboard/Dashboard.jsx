@@ -8,6 +8,7 @@ import { currentCertificate, fetchMyCertificates } from "../../lib/certificates"
 import { draft } from "../../lib/draft";
 import { removeFiles } from "../../lib/dataReset";
 import { describeSlot, fetchMyAppointments, openAppointment } from "../../lib/onsite";
+import { freeRounds, roundsUsedBy } from "../../lib/reviewStages";
 import { supabase } from "../../lib/supabase";
 import "./Dashboard.css";
 
@@ -20,6 +21,15 @@ const STATUS_LABEL = {
   onsite_failed: "On-site failed · reassessment needed",
   approved: "Approved",
   rejected: "Rejected",
+};
+
+// The statuses that can carry a message from the reviewer, and the heading it is shown under.
+const NOTE_LABEL = {
+  needs_correction: "Message from CICOT",
+  onsite_pending: "Message from CICOT",
+  onsite_failed: "What to fix before the next inspection",
+  approved: "Message from CICOT",
+  rejected: "Reason for rejection",
 };
 
 function paymentLabel(payments) {
@@ -232,6 +242,14 @@ export default function Dashboard() {
                       <td data-label="Payment">{paymentLabel(app.payments || [])}</td>
                       <td data-label="Status">
                         <span className={`status-pill status-${app.status}`}>{statusLabel(app.status)}</span>
+                        {app.review_note && NOTE_LABEL[app.status] && (
+                          <div className="review-message">
+                            <strong>
+                              {app.status === "onsite_failed" && !freeRounds(roundsUsedBy((appointments ?? []).filter(item => item.application_id === app.id))).length ? "Message from CICOT" : NOTE_LABEL[app.status]}
+                            </strong>
+                            <p>{app.review_note}</p>
+                          </div>
+                        )}
                         {todo.filter(item => item.key === app.id).map(item => (
                           <div className="todo-card" key={item.key} role="status">
                             <strong>Waiting for you</strong>
@@ -245,7 +263,8 @@ export default function Dashboard() {
                             return <div className="status-note">📅 On-site assessment: {describeSlot(open.scheduled_at, open.scheduled_end_date).local}</div>;
                           }
                           if (!open && appointments) {
-                            return <div className="status-note"><strong>Waiting for CICOT to set the on-site date</strong></div>;
+                            const left = freeRounds(roundsUsedBy(appointments.filter(item => item.application_id === app.id))).length;
+                            return <div className="status-note"><strong>{left ? "Waiting for CICOT to set the on-site date" : "All three on-site rounds have been used. Waiting for CICOT's decision"}</strong></div>;
                           }
                           const waiting = ["requested", "change_requested"].includes(open?.status);
                           if (!waiting) return null;

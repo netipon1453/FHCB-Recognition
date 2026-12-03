@@ -22,7 +22,7 @@ export function StageStepper({ app }) {
 }
 
 export function DecisionPanel({ app, reviewsState, unchecked, flagged, aiFound, aiPassed, onStatus, onGoToForm }) {
-  const options = decisionOptions(app.status, { reviewsState, unchecked, aiFound, aiPassed, flagged });
+  const options = decisionOptions(app.status, { reviewsState, unchecked, aiFound, aiPassed, flagged, roundsUsed: app.roundsUsed });
   const pending = isPendingReview(app.status);
   const reason = options.find(item => item.locked)?.locked;
 

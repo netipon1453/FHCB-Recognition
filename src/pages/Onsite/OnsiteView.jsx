@@ -21,6 +21,7 @@ import {
   requestDates,
   slotToIso,
 } from "../../lib/onsite";
+import { freeRounds, roundsUsedBy } from "../../lib/reviewStages";
 import "./Onsite.css";
 
 function Slot({ iso, end }) {
@@ -115,7 +116,7 @@ export default function OnsiteView() {
 
   const load = useCallback(async () => {
     const [{ data: application }, appointments] = await Promise.all([
-      supabase.from("fhcb_applications").select("id, application_code, status, form1").eq("id", applicationId).maybeSingle(),
+      supabase.from("fhcb_applications").select("id, application_code, status, form1, review_note").eq("id", applicationId).maybeSingle(),
       fetchMyAppointments(),
     ]);
     setState({
@@ -132,6 +133,7 @@ export default function OnsiteView() {
   const { loading, application, appointments } = state;
   const open = openAppointment(appointments);
   const past = appointments.filter(item => item !== open);
+  const noRoundLeft = !open && !freeRounds(roundsUsedBy(appointments)).length;
   const organisation = application?.form1?.company_name;
   const letterInfo = { code: application?.application_code, organisation };
 
@@ -213,15 +215,28 @@ export default function OnsiteView() {
             </p>
           )}
 
+          {application?.status === "onsite_failed" && (
+            <div role="status">
+              <p><strong>The last on-site assessment was not passed.</strong>{!noRoundLeft && " Please fix the points raised before the next inspection."}</p>
+              {application.review_note && <p className="onsite-note">{application.review_note}</p>}
+            </div>
+          )}
+          {application?.status === "onsite_pending" && application.review_note && <p className="onsite-note">{application.review_note}</p>}
+
           {loading ? (
             <p>Loading...</p>
           ) : !application ? (
             <p>This application was not found.</p>
+          ) : noRoundLeft && ["onsite_pending", "onsite_failed"].includes(application.status) ? (
+            <p>All three on-site assessment rounds have been used. CICOT will inform you of its decision.</p>
           ) : !open ? (
             application.status === "onsite_pending" || application.status === "onsite_failed" ? (
               <>
                 <p>CICOT will set the date of the on-site assessment and send you the appointment letter.</p>
-                <p className="onsite-muted">You will see the date here as soon as it is confirmed. There is nothing you need to do now.</p>
+                <p className="onsite-muted">
+                  You will see the date here as soon as it is confirmed.
+                  {application.status === "onsite_pending" && " There is nothing you need to do now."}
+                </p>
               </>
             ) : (
               <p>There is no on-site assessment to arrange for this application.</p>

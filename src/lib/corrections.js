@@ -69,6 +69,13 @@ export function clearCorrected(applicationId) {
   }
 }
 
+// Files chosen on the correction page are only uploaded on resubmit. They are held here so that opening a form and coming
+// back does not lose them. Memory only: a page reload drops them, which the unsaved-changes warning covers.
+const chosenFiles = new Map();
+export const heldFiles = applicationId => chosenFiles.get(applicationId);
+export const holdFiles = (applicationId, byField) => chosenFiles.set(applicationId, byField);
+export const dropFiles = applicationId => chosenFiles.delete(applicationId);
+
 const MULTIPLE_FIELDS = new Set(["otherDocuments"]);
 export const isMultipleField = field => MULTIPLE_FIELDS.has(field) || /\.(educationCertificates|trainingCertificates)$/.test(field);
 

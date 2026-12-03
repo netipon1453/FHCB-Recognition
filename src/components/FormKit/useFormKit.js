@@ -108,8 +108,8 @@ export default function useDraftForm({ formKey, step, createIfMissing = false, o
   return { ready, save, saving, savedAt, savedFor, savedUploads };
 }
 
-export function useUploads(savedFor, onTouch) {
-  const [chosen, setChosen] = useState({});
+export function useUploads(savedFor, onTouch, initial) {
+  const [chosen, setChosen] = useState(() => initial ?? {});
   const files = field => chosen[field] ?? [];
   const setFiles = field => list => {
     setChosen(prev => ({ ...prev, [field]: list }));
@@ -119,6 +119,7 @@ export function useUploads(savedFor, onTouch) {
   const names = field => (files(field).length ? files(field) : savedFor(field)).map(file => file.name);
   const pending = () => Object.entries(chosen).flatMap(([field, list]) => list.map(file => ({ field, file })));
   return {
+    chosen,
     files,
     setFiles,
     hasFile,
