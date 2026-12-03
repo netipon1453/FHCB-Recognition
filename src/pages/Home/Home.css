@@ -148,3 +148,12 @@ p {
   font-size: 0.9em;
   color: #666;
 }
+
+/* Phones: the text card uses the whole width (80% plus its padding was wider than a small screen). */
+@media (max-width: 640px) {
+  .form-container {
+    width: auto;
+    margin: 16px 12px;
+    padding: 20px 16px;
+  }
+}

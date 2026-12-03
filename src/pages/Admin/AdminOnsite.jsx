@@ -279,7 +279,7 @@ export default function AdminOnsite({ app }) {
   const draft = Boolean(open) && open.sent_at === null;
 
   async function savePlan() {
-    if (!draft && missing.length) return setMessage(`The applicant already sees this letter, so it must stay complete. Missing: ${missing.join(", ")}.`);
+    if (!draft) return;
     setBusy(true);
     const ok = await updateAppointmentPlan(open.id, planValues(plan));
     setMessage(ok ? "" : "Could not save the plan.");
@@ -318,8 +318,7 @@ export default function AdminOnsite({ app }) {
     });
     if (!answer.isConfirmed) return;
     setBusy(true);
-    const saved = planChanged ? await updateAppointmentPlan(open.id, planValues(plan)) : true;
-    const sent = saved && (await sendAppointment(open.id));
+    const sent = await sendAppointment(open.id, planChanged ? planValues(plan) : null);
     setMessage(sent ? "" : "Could not submit the appointment.");
     if (sent) await Swal.fire({ icon: "success", title: "Submitted to the applicant", text: "They can now see the date and download the letter.", timer: 2200, showConfirmButton: false });
     await load();
@@ -600,7 +599,7 @@ export default function AdminOnsite({ app }) {
               title="Assessment plan"
               hint={
                 open
-                  ? "What the appointment letter says about the visit. Changes you save here appear in the letter."
+                  ? "What the appointment letter says about the visit. After a letter is sent, use Submit changes to publish edits."
                   : "What the appointment letter will say about the visit. It is saved together with the date."
               }
             >
@@ -613,11 +612,11 @@ export default function AdminOnsite({ app }) {
               )}
               <ReadyList missing={missing} />
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-                {open ? (
+                {open ? (draft && (
                   <button className="topbar-btn primary" onClick={savePlan} disabled={busy || !planChanged}>
-                    💾 {draft ? "Save draft" : "Save plan"}
+                    💾 {"Save draft"}
                   </button>
-                ) : (
+                )) : (
                   <>
                     <button className="topbar-btn ghost" onClick={() => arrange(false)} disabled={busy || canDraft === false} title={canDraft === false ? "Run the latest supabase-schema.sql first" : undefined}>
                       💾 Save draft

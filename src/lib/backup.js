@@ -27,13 +27,19 @@ export const TABLE_LABELS = {
 };
 
 async function listFiles(prefix) {
-  const { data, error } = await supabase.storage.from(BUCKET).list(prefix, { limit: 1000 });
-  if (error) throw error;
   const files = [];
-  for (const entry of data ?? []) {
-    const path = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.id) files.push(path);
-    else files.push(...(await listFiles(path)));
+  const limit = 100;
+  const bucket = supabase.storage.from(BUCKET);
+  for (let offset = 0; ; offset += limit) {
+    const { data, error } = await bucket.list(prefix, { limit, offset, sortBy: { column: "name", order: "asc" } });
+    if (error) throw error;
+    const entries = data ?? [];
+    for (const entry of entries) {
+      const path = prefix ? prefix + "/" + entry.name : entry.name;
+      if (entry.id) files.push(path);
+      else files.push(...(await listFiles(path)));
+    }
+    if (entries.length < limit) break;
   }
   return files;
 }
@@ -115,6 +121,9 @@ export async function readBackup(file) {
     throw new Error("The backup could not be read (backup.json is damaged).");
   }
   if (document.format !== FORMAT || !document.tables) throw new Error("This is not a backup made by this system.");
+  if (Array.isArray(document.failedFiles) && document.failedFiles.length) {
+    throw new Error("This backup was created with missing files and cannot be restored. Create a complete backup first.");
+  }
   const missing = (document.files ?? []).filter(item => !entries[`files/${item.path}`]);
   if (missing.length) throw new Error(`The backup is incomplete: ${missing.length} file(s) listed in it are not in the .zip.`);
   const counts = Object.fromEntries(Object.entries(document.tables).map(([key, rows]) => [key, rows.length]));

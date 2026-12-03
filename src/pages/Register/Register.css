@@ -97,7 +97,8 @@ header {
 
 .register-container {
   margin: 10px 20px;
-  padding: 50px 300px;
+  /* wide screens keep a narrow column in the middle; the side padding shrinks with the screen down to 16px on phones */
+  padding: clamp(24px, 6vw, 50px) clamp(16px, calc(50vw - 330px), 300px);
   border: 1px solid #ccc;
   border-radius: 5px;
   background-color: #f9f9f9;

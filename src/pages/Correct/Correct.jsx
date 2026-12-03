@@ -38,20 +38,22 @@ export default function Correct() {
     };
   }, [applicationId]);
 
-  const { loading, application, items, forms, formReasons, full } = state;
-  const done = application ? correctedForms(application.id) : [];
+  const { loading, application, items, forms, formReasons, full, progress, progressUnavailable } = state;
+  const done = progress?.forms ?? (application ? correctedForms(application.id) : []);
+  const completeDocuments = new Set(progress?.documents ?? []);
   const savedFor = field =>
     FORM_KEYS.flatMap(key => application?.[key]?.uploads || []).filter(upload => upload.field === field);
   const uploads = useUploads(savedFor, field => setErrors(prev => (prev[field] ? { ...prev, [field]: "" } : prev)));
 
   const total = items.length + forms.length;
-  const finished = items.filter(item => uploads.files(item.field).length).length + forms.filter(form => done.includes(form)).length;
+  const finished = items.filter(item => uploads.files(item.field).length || completeDocuments.has(item.field)).length
+    + forms.filter(form => done.includes(form)).length;
 
   async function submit(event) {
     event.preventDefault();
     const found = {};
     items.forEach(item => {
-      if (!uploads.files(item.field).length) found[item.field] = "Please upload the corrected file.";
+      if (!uploads.files(item.field).length && !completeDocuments.has(item.field)) found[item.field] = "Please upload the corrected file.";
     });
     if (Object.keys(found).length) {
       setErrors(found);
@@ -66,7 +68,7 @@ export default function Correct() {
     }
 
     setBusy(true);
-    const filesByField = Object.fromEntries(items.map(item => [item.field, uploads.files(item.field)]));
+    const filesByField = Object.fromEntries(items.filter(item => uploads.files(item.field).length).map(item => [item.field, uploads.files(item.field)]));
     const failure = await submitCorrections(application, filesByField);
     setBusy(false);
     if (failure) {
@@ -136,7 +138,7 @@ export default function Correct() {
     );
   }
 
-  if (!full && !total) {
+  if (progressUnavailable || (!full && !total)) {
     return shell(
       <section className="fk-card">
         <p>The correction instructions are unavailable. Please contact CICOT with your application reference.</p>
@@ -174,7 +176,7 @@ export default function Correct() {
       </p>
 
       {items.length > 0 && (
-        <Section title="Documents to replace" description="Upload a new file for each document below.">
+        <Section title="Documents to replace" description="Upload a new file for each outstanding document. Files already saved in this round can be kept.">
           {items.map(item => (
             <UploadSlot
               key={item.field}
@@ -186,7 +188,7 @@ export default function Correct() {
               error={errors[item.field]}
               multiple={isMultipleField(item.field)}
               accept={acceptForField(item.field)}
-              required
+              required={!completeDocuments.has(item.field)}
             />
           ))}
         </Section>

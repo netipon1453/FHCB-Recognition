@@ -217,17 +217,9 @@ export async function createAppointment(applicationId, { dates, ends = [], fixed
 
 // Saves the assessment plan (what the appointment letter says about the visit) of an appointment that is still open.
 export async function updateAppointmentPlan(id, { location, note, durationHours, criteria, assessmentTypes, assessors }) {
-  const values = {
-    location: location.trim(),
-    admin_note: note.trim(),
-    duration_hours: durationHours,
-    criteria,
-    assessment_types: assessmentTypes,
-    assessor_names: assessors.trim(),
-    updated_at: new Date().toISOString(),
-  };
+  const values = { ...appointmentPlanValues({ location, note, durationHours, criteria, assessmentTypes, assessors }), updated_at: new Date().toISOString() };
   const { data, error } = await writeWithFallback(
-    current => supabase.from("onsite_appointments").update(current).eq("id", id).in("status", OPEN_STATUSES).select("id"),
+    current => supabase.from("onsite_appointments").update(current).eq("id", id).in("status", OPEN_STATUSES).is("sent_at", null).select("id"),
     values,
   );
   if (error || !data?.length) console.error(error);
@@ -236,11 +228,23 @@ export async function updateAppointmentPlan(id, { location, note, durationHours,
 
 // Sends the appointment to the applicant: from now on they see the date and can download the letter. Also used to send it again
 // after the plan was changed.
-export async function sendAppointment(id) {
-  const { data, error } = await writeWithFallback(
-    values => supabase.from("onsite_appointments").update(values).eq("id", id).in("status", OPEN_STATUSES).select("id"),
-    { sent_at: new Date().toISOString(), updated_at: new Date().toISOString() },
-  );
+function appointmentPlanValues({ location, note, durationHours, criteria, assessmentTypes, assessors }) {
+  return {
+    location: location.trim(),
+    admin_note: note.trim(),
+    duration_hours: durationHours,
+    criteria,
+    assessment_types: assessmentTypes,
+    assessor_names: assessors.trim(),
+  };
+}
+
+export async function sendAppointment(id, plan = null) {
+  // Publish the full plan and timestamp in one update. Do not drop missing columns for a published letter.
+  const timestamp = new Date().toISOString();
+  const { data, error } = await supabase.from("onsite_appointments")
+    .update({ ...(plan ? appointmentPlanValues(plan) : {}), sent_at: timestamp, updated_at: timestamp })
+    .eq("id", id).in("status", OPEN_STATUSES).select("id");
   if (error || !data?.length) console.error(error);
   return !error && Boolean(data?.length);
 }

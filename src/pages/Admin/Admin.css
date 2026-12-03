@@ -993,12 +993,78 @@ tbody tr:hover td {
     opacity: 1;
   }
 }
+.admin-menubar,
+.admin-menu-close,
+.admin-backdrop {
+  display: none;
+}
+/* Narrow screens: the sidebar becomes a drawer, opened by the Menu button in a bar above the page. */
 @media (max-width: 800px) {
   .admin-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
-  .sidebar {
+  .admin-menubar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    background: var(--green-deep);
+    color: #fff;
+    font-size: 0.9rem;
+    font-weight: 600;
+    min-width: 0;
+  }
+  .admin-menu-btn,
+  .admin-layout .sidebar .admin-menu-close {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+  }
+  .admin-menu-btn .nav-badge {
+    background: var(--gold);
+    color: var(--green-deep);
+    border-radius: 100px;
+    padding: 1px 8px;
+    font-size: 0.75rem;
+  }
+  .admin-layout .sidebar {
     display: none;
+  }
+  .admin-layout .sidebar.open {
+    display: flex;
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(280px, 85vw);
+    height: auto;
+    z-index: 1001;
+    box-shadow: 0 0 30px rgba(0, 0, 0, 0.35);
+  }
+  .admin-layout .sidebar .admin-menu-close {
+    align-self: flex-end;
+    flex-shrink: 0;
+    margin: 10px 10px 0;
+  }
+  .admin-layout .sidebar nav.sidebar-nav {
+    flex: 1 0 auto;
+  }
+  .sidebar nav.sidebar-nav a {
+    min-height: 44px;
+  }
+  .admin-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 1000;
   }
   .view-panel {
     padding: 16px;

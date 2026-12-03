@@ -235,11 +235,12 @@
     margin-top: 2px;
     font-size: 0.7rem;
   }
+  /* All menu links stay in view: they wrap onto a second line instead of scrolling off the side of the screen. */
   #Header .navbar {
     gap: 0;
     padding: 0 6px;
-    overflow-x: auto;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    justify-content: center;
   }
   #Header .navbar a {
     padding: 10px 10px;

@@ -490,3 +490,50 @@ body {
 .todo-card div {
   padding: 2px 0;
 }
+
+/* Phones and tablets: seven columns do not fit, so each application becomes a card with the column name beside each value. */
+@media (max-width: 900px) {
+  .table-card {
+    padding: 18px 14px;
+  }
+  .dashboard-table,
+  .dashboard-table tbody,
+  .dashboard-table tr,
+  .dashboard-table td {
+    display: block;
+  }
+  .dashboard-table thead {
+    display: none;
+  }
+  .dashboard-table tr {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 12px;
+    padding: 4px 0;
+  }
+  .dashboard-table td,
+  .dashboard-table td:first-child,
+  .dashboard-table td:nth-child(2),
+  .dashboard-table td:nth-child(3) {
+    width: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 8px 14px;
+    border-bottom: none;
+  }
+  .dashboard-table td[data-label] {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+  }
+  .dashboard-table td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--green-deep);
+  }
+  .dashboard-table td[data-label] > * {
+    grid-column: 2;
+  }
+}
