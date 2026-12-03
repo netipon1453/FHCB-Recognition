@@ -1,11 +1,12 @@
 // หน้าที่ของไฟล์นี้ เก็บข้อมูลหน่วยงาน ผู้ติดต่อ ประเทศ และโลโก้ เพื่อสร้างร่างใบสมัคร
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import FormShell, { ActionBar, Field, Section, UploadField } from "../../../components/FormKit/FormKit";
+import FormShell, { ActionBar, CheckGroup, Field, Section, TextField, UploadField } from "../../../components/FormKit/FormKit";
 import { saveFormStep } from "../../../lib/applications";
 import { CONTINENTS, COUNTRIES_BY_CONTINENT } from "../../../lib/countries";
 import { draft } from "../../../lib/draft";
 import { notifyError, notifySuccess } from "../../../lib/notify";
+import { europeScopeProblems, SCOPE_OPTIONS } from "../../../lib/scopes";
 import { supabase } from "../../../lib/supabase";
 import { unsaved } from "../../../lib/unsaved";
 import { validateEmail } from "../../../lib/validation";
@@ -52,6 +53,8 @@ const INITIAL = {
   phone: "",
   email: "",
   europeWide: false,
+  europeScopes: [],
+  europeOtherScope: "",
 };
 
 const LOGO_FIELD = "application-logo";
@@ -70,6 +73,7 @@ const ERROR_ORDER = [
   "contactPerson",
   "phone",
   "email",
+  "europeScopes",
 ];
 
 const FIELD_ID = {
@@ -86,6 +90,7 @@ const FIELD_ID = {
   contactPerson: "contact-person",
   phone: "phone-number",
   email: "email",
+  europeScopes: "europe-scope-0",
 };
 
 const resolve = (value, other) => (value === "others" ? other : value);
@@ -109,6 +114,8 @@ function fromSaved(saved) {
     phone: saved.phone || "",
     email: saved.email || "",
     europeWide: Boolean(saved.europeWideRecognition),
+    europeScopes: saved.europeScopes || [],
+    europeOtherScope: saved.europeOtherScope || "",
   };
 }
 
@@ -127,6 +134,8 @@ export default function Form1() {
   const [savedAt, setSavedAt] = useState("");
 
   const loadFailed = useRef(false);
+  // A returned application that was paid through the Europe-wide shortcut has no Form 6, so Form 1 must keep naming its scopes.
+  const [returnedWithoutForm6, setReturnedWithoutForm6] = useState(false);
   const savedLogo = savedUploads.find(upload => upload.field === LOGO_FIELD);
 
   useEffect(() => {
@@ -135,7 +144,7 @@ export default function Form1() {
       if (!draft.id) return;
       let result;
       try {
-        result = await supabase.from("fhcb_applications").select("form1").eq("id", draft.id).maybeSingle();
+        result = await supabase.from("fhcb_applications").select("form1, form6, status").eq("id", draft.id).maybeSingle();
       } catch (failure) {
         result = { data: null, error: failure };
       }
@@ -148,6 +157,7 @@ export default function Form1() {
       const { data } = result;
       if (cancelled || !data?.form1) return;
       setValues(fromSaved(data.form1));
+      setReturnedWithoutForm6(data.status === "needs_correction" && !data.form6?.scopeOfActivities?.length);
       const uploads = data.form1.uploads || [];
       setSavedUploads(uploads);
       const stored = uploads.find(upload => upload.field === LOGO_FIELD);
@@ -236,6 +246,12 @@ export default function Form1() {
       continent: values.continent,
       country: resolve(values.country, values.countryOther),
       europeWideRecognition: values.europeWide,
+      ...(values.europeWide
+        ? {
+            europeScopes: values.europeScopes,
+            europeOtherScope: values.europeScopes.includes("Others") ? values.europeOtherScope.trim() : "",
+          }
+        : {}),
       contact_person: values.contactPerson.trim(),
       phone: values.phone.trim(),
       email: values.email.trim(),
@@ -276,9 +292,17 @@ export default function Form1() {
     return true;
   }
 
+  // The shortcut skips Form 6, so the scopes of the certificate are chosen here.
+  function checkEuropeScopes(found) {
+    const problem = europeScopeProblems({ europeScopes: values.europeScopes, europeOtherScope: values.europeOtherScope })[0];
+    if (problem) found.europeScopes = problem.replace(/^[^:]+: (.)/, (_, first) => first.toUpperCase());
+    return found;
+  }
+
   function handleSubmit(event) {
     event.preventDefault();
     const found = validate();
+    if (returnedWithoutForm6 && values.continent === "Europe" && values.europeWide) checkEuropeScopes(found);
     if (Object.keys(found).length) return reject(found);
     save("/apply/2");
   }
@@ -288,11 +312,11 @@ export default function Form1() {
   }
 
   async function goToEuropePayment() {
-    const found = validate();
+    const found = checkEuropeScopes(validate());
     if (Object.keys(found).length) return reject(found);
 
     draft.writeJson("paymentData", {
-      selectedScopes: ["Europe-wide Recognition"],
+      selectedScopes: values.europeScopes,
       halalAuditorCount: 0,
       technicalAuditorCount: 0,
       shariahAuditorCount: 0,
@@ -504,6 +528,21 @@ export default function Form1() {
               {values.europeWide && (
                 <div className="fk-callout-selected">
                   <p>✓ Europe-wide Recognition Selected (US$ 3,000 additional fee)</p>
+                  <CheckGroup
+                    id="europe-scope"
+                    label="Scope of halal certification activities"
+                    hint="Needed to pay from here. US$ 1,500 for the first scope, US$ 200 for each further one. They are printed on the certificate."
+                    options={SCOPE_OPTIONS}
+                    selected={values.europeScopes}
+                    onChange={list => {
+                      setValues(prev => ({ ...prev, europeScopes: list }));
+                      setErrors(prev => ({ ...prev, europeScopes: "" }));
+                    }}
+                    error={errors.europeScopes}
+                  />
+                  {values.europeScopes.includes("Others") && (
+                    <TextField id="europe-other-scope" label="Other scope" full value={values.europeOtherScope} onChange={set("europeOtherScope")} />
+                  )}
                   <button
                     type="button"
                     className="fk-btn fk-btn-primary fk-btn-wide"

@@ -5,6 +5,7 @@ import Swal from "sweetalert2";
 import { isCertificateExpired, isCertificateInStage, isCertificateValid, reissueCertificate } from "../../lib/certificates";
 import { useDocPreview } from "./DocViewer";
 import { FlagButton, FlagDetail, FlagScope, useAnswerFlag } from "./FormFlags";
+import { applicationScopes } from "../../lib/scopes";
 
 const PERSON_SECTIONS = [
   ["President / Chairman", "president"],
@@ -604,7 +605,8 @@ export function PersonnelTab({ app }) {
 
 export function ScopeTab({ app }) {
   const { f6 } = app.data;
-  const scopes = [...(f6.scopeOfActivities || []).filter(scope => scope !== "Others"), f6.otherScope];
+  const asked = applicationScopes(app.data.f1, f6);
+  const scopes = [...asked.scopes.filter(scope => scope !== "Others"), asked.otherScope];
 
   return (
     <>

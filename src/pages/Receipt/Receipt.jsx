@@ -77,7 +77,7 @@ function feeLines(app, payment) {
   if (fee.scopeFee > 0) {
     lines.push({
       title: `Scope fee: ${fee.scopeCount} scope${fee.scopeCount === 1 ? "" : "s"}`,
-      detail: `${usd(1500)} for the first scope${fee.scopeCount > 1 ? `, ${usd(200)} for each further scope` : ""}${fee.europeFee > 0 && !(app.form6?.scopeOfActivities || []).length ? " (Europe-wide recognition counts as one scope)" : ""}`,
+      detail: `${usd(1500)} for the first scope${fee.scopeCount > 1 ? `, ${usd(200)} for each further scope` : ""}${fee.europeFee > 0 && !(app.form6?.scopeOfActivities || []).length && !(app.form1?.europeScopes || []).length ? " (Europe-wide recognition counts as one scope)" : ""}`,
       amount: fee.scopeFee * 100,
     });
   }

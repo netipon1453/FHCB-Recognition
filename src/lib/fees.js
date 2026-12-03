@@ -51,11 +51,12 @@ export function form6Problems(form6) {
 }
 
 // US dollars. Scope: 1,500 for the first scope and 200 for each further one. Auditors: by the number of complete halal and
-// technical auditors. Europe-wide recognition: 3,000 (and, without Form 6, it counts as one scope).
+// technical auditors. Europe-wide recognition: 3,000 (without Form 6 the scopes chosen on Form 1 count, at least one).
 export function calculateFeeUsd(form1, form6) {
   const europe = form1?.europeWideRecognition === true;
   const pickedScopes = Array.isArray(form6?.scopeOfActivities) ? form6.scopeOfActivities.length : 0;
-  const scopeCount = pickedScopes > 0 ? pickedScopes : europe ? 1 : 0;
+  const europeScopes = Array.isArray(form1?.europeScopes) ? form1.europeScopes.length : 0;
+  const scopeCount = pickedScopes > 0 ? pickedScopes : europe ? Math.max(1, europeScopes) : 0;
 
   const count = list => (Array.isArray(list) ? list.filter(isCompletePerson).length : 0);
   const halal = count(form6?.halalAuditors);

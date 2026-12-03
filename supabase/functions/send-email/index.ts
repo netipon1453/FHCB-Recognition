@@ -260,7 +260,8 @@ async function enrich(admin: ReturnType<typeof createClient>, row: EmailRow, des
       // deno-lint-ignore no-explicit-any
       const forms = (app.data ?? {}) as Record<string, any>;
       const form1 = (forms.form1 ?? {}) as Record<string, unknown>;
-      const scopes = Array.isArray(forms.form6?.scopeOfActivities) ? forms.form6.scopeOfActivities.join(", ") : "";
+      const picked = Array.isArray(forms.form6?.scopeOfActivities) && forms.form6.scopeOfActivities.length ? forms.form6.scopeOfActivities : form1.europeScopes;
+      const scopes = Array.isArray(picked) ? picked.join(", ") : "";
       const files = [1, 2, 3, 4, 5, 6].reduce((sum, n) => sum + (Array.isArray(forms[`form${n}`]?.uploads) ? forms[`form${n}`].uploads.length : 0), 0);
       const extra: [string, string][] = [];
       if (form1.organisation_type) extra.push(["Type", clip(form1.organisation_type, 80)]);

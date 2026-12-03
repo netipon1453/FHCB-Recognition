@@ -2,6 +2,7 @@
 import { logoUrls } from "./reportDocument";
 import sealUrl from "../assets/cicot-seal.png";
 import { saveHtmlAsPdf } from "./pdf";
+import { applicationScopes } from "./scopes";
 
 // The certificate is one self-contained HTML document laid out like the official CICOT recognition certificate. The
 // applicant page shows it in a frame, the download saves it, and the browser prints it to PDF. The wording is a first
@@ -77,8 +78,9 @@ export function certificateHtml(certificate, { logos = [], seal = sealUrl } = {}
   // the copy existed) falls back to the application form.
   const copy = certificate.snapshot;
   const organisation = copy?.organisation ?? application?.form1?.company_name ?? "-";
-  const scopes = (copy ? copy.scopes ?? [] : application?.form6?.scopeOfActivities ?? []).filter(Boolean);
-  const otherScopeText = copy ? copy.otherScope : application?.form6?.otherScope;
+  const asked = applicationScopes(application?.form1, application?.form6);
+  const scopes = (copy ? copy.scopes ?? [] : asked.scopes).filter(Boolean);
+  const otherScopeText = copy ? copy.otherScope : asked.otherScope;
   const address =
     copy?.address ??
     [application?.form2?.house_number, application?.form2?.street_road, application?.form2?.city, application?.form2?.state_province, application?.form2?.postal_code, application?.form1?.country]
@@ -93,13 +95,16 @@ export function certificateHtml(certificate, { logos = [], seal = sealUrl } = {}
   const intro = "This recognition attests to the technical competence of the Foreign Halal Certification Body in halal certification and shall apply to";
   const exception =
     "<b>slaughter&shy;houses and animal-derived products</b>, which shall be considered by CICOT on a case-by-case basis. CICOT reserves the right to conduct a special review of any such case and to carry out an on-site inspection of the production facility or the slaughter&shy;houses.";
-  // The ticked scopes replace "all halal certification schemes and production scopes" in the original sentence.
-  const applies = ticked.length ? escapeHtml(ticked.join(", ")) : "all halal certification schemes and production scopes";
+  // The ticked scopes replace "all halal certification schemes and production scopes" in the original sentence. With none on
+  // record the certificate says so: it must never claim every scope by default.
+  const applies = escapeHtml(ticked.join(", "));
   // Slaughterhouses and animal products are the scopes CICOT considers case by case. When the applicant ticked one of them, the
   // "with the exception of ..." wording would contradict the list, so the certificate names the ticked ones instead.
   const caseByCase = ticked.filter(scope => /slaughter|animal/i.test(scope));
   const joinNames = names => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]);
-  const scopeText = caseByCase.length
+  const scopeText = !ticked.length
+    ? "No scope of recognition is recorded on this certificate. Please contact the CICOT secretariat."
+    : caseByCase.length
     ? `${intro} <b>${applies}</b>. <b>${escapeHtml(joinNames(caseByCase))}</b> shall be considered by CICOT on a case-by-case basis. CICOT reserves the right to conduct a special review of any such case and to carry out an on-site inspection of the production facility${
         ticked.some(scope => /slaughter/i.test(scope)) ? " or the slaughter&shy;houses" : ""
       }.`

@@ -11,6 +11,7 @@ import {
   fetchEmailFailureCount,
   fetchLatestAiReview,
   isPendingReview,
+  resendUnsentEmails,
   updateStatus,
   watchPayments,
 } from "../../lib/adminApi";
@@ -25,6 +26,7 @@ import { ROUNDS_USED_UP, freeRounds, roundsUsedBy } from "../../lib/reviewStages
 import { returnTextFor, sendCorrectionReport } from "../../lib/reports";
 import { fetchDefaultSignature, signatureSnapshot } from "../../lib/signatures";
 import { countBuckets } from "../../lib/workQueue";
+import { confirmAction } from "../../lib/notify";
 import { askForDecision } from "./reviewDialogs";
 import AdminDashboard from "./AdminDashboard";
 import AdminApplication from "./AdminApplication";
@@ -34,6 +36,7 @@ import AdminAssessors from "./AdminAssessors";
 import AdminActivity from "./AdminActivity";
 import AdminSignature from "./AdminSignature";
 import AdminData from "./AdminData";
+import { applicationScopes } from "../../lib/scopes";
 import "./AdminBase.css";
 import "./Admin.css";
 
@@ -171,6 +174,17 @@ export default function Admin() {
     return () => { active = false; clearInterval(timer); };
   }, [view, openedId]);
 
+  async function sendEmailsAgain() {
+    const agreed = await confirmAction({
+      title: "Send the unsent emails again?",
+      text: "Up to 20 of the oldest unsent emails are sent now, including old ones. Make sure e-mail is configured first.",
+      confirmText: "Send again",
+    });
+    if (!agreed) return;
+    const { queued, message } = await resendUnsentEmails();
+    toast(message ?? `${queued} email(s) queued for sending`, message ? "info" : "success");
+  }
+
   const opened = apps.find(app => app.id === openedId) ?? null;
   const goTo = target => {
     setView(target);
@@ -198,6 +212,11 @@ export default function Admin() {
         toast(`Check all six forms first. Not checked yet: ${left.map(no => `Form ${no}`).join(", ")}.`, "info");
         return false;
       }
+    }
+    // A certificate names the scopes it covers, so none is issued for an application that has none.
+    if (["approved", "onsite"].includes(status) && !applicationScopes(app.data.f1, app.data.f6).scopes.length) {
+      toast("No scope of recognition is recorded. Return Form 1 or Form 6 for correction before passing this application.", "info");
+      return false;
     }
     // Once the three on-site rounds are used there is no further visit to send the application to.
     if (status === "onsite" && app.status !== "onsite") {
@@ -413,7 +432,10 @@ export default function Admin() {
                     />
                   )}
                   {emailFailures > 0 && (
-                    <p className="form-banner issue" role="status">{emailFailures} applicant email(s) have a delivery error.</p>
+                    <p className="form-banner issue" role="status">
+                      {emailFailures} email(s) have not been sent.{" "}
+                      <button type="button" className="topbar-btn ghost" onClick={sendEmailsAgain}>Send again</button>
+                    </p>
                   )}
                   <AdminDashboard apps={apps} onView={openApplication} onOpenQueue={() => goTo("queue")} />
                 </>

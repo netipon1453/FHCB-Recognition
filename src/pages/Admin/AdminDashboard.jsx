@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { isPendingReview, STATUS_LABEL } from "../../lib/adminApi";
 import { onsiteStage } from "../../lib/onsite";
 import { ViewApplicationButton, Badge, MONTHS, OnsiteStage, ProgressRow, Waiting } from "./AdminParts";
+import PendingPayments from "./PendingPayments";
 
 const DAY = 86400000;
 const TREND_MONTHS = 6;
@@ -121,6 +122,7 @@ export default function AdminDashboard({ apps, onView, onOpenQueue }) {
 
   return (
     <div className="view-panel active">
+      <PendingPayments />
       <div className="tbl-card dashboard-queue">
         <div className="tbl-card-header">
           <h3>⚡ Needs your action · longest waiting first</h3>

@@ -53,6 +53,6 @@ describe("supabase-schema.sql", () => {
     assert.deepEqual(sql.match(/https:\/\/[a-z]{20}\.supabase\.co/g), null);
     assert.match(sql, /https:\/\/YOUR-PROJECT-REF\.supabase\.co\/functions\/v1/);
     assert.match(sql, /raise exception 'Set your project reference/);
-    assert.equal(sql.match(/url := public\.edge_functions_url\(\) \|\| '\/send-email'/g)?.length, 2);
+    assert.equal(sql.match(/url := public\.edge_functions_url\(\) \|\| '\/send-email'/g)?.length, 3);
   });
 });

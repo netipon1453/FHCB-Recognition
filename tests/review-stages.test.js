@@ -66,7 +66,7 @@ describe("decisionOptions", () => {
     assert.deepEqual(open(decisionOptions("onsite_failed", { ...base, roundsUsed })), ["rejected"]);
     assert.deepEqual(open(decisionOptions("review", { ...base, roundsUsed })), ["approved", "correction", "rejected"]);
     assert.match(decisionOptions("onsite_failed", { ...base, roundsUsed })[0].locked, /3 on-site/);
-    assert.deepEqual(open(decisionOptions("onsite", { ...base, roundsUsed })), ["approved", "onsite_failed"]);
+    assert.deepEqual(open(decisionOptions("onsite", { ...base, roundsUsed })), ["approved", "onsite_failed", "rejected"]);
     assert.deepEqual(open(decisionOptions("onsite_failed", { ...base, roundsUsed: [1, 2] })), ["onsite", "rejected"]);
   });
 
@@ -78,7 +78,7 @@ describe("decisionOptions", () => {
 
   test("every later status keeps its own decisions", () => {
     assert.deepEqual(open(decisionOptions("correction", base)), ["review", "rejected"]);
-    assert.deepEqual(open(decisionOptions("onsite", base)), ["approved", "onsite_failed"]);
+    assert.deepEqual(open(decisionOptions("onsite", base)), ["approved", "onsite_failed", "rejected"]);
     assert.deepEqual(open(decisionOptions("onsite_failed", base)), ["onsite", "rejected"]);
     assert.deepEqual(open(decisionOptions("rejected", base)), ["pending"]);
     assert.deepEqual(open(decisionOptions("approved", base)), ["review"]);

@@ -8,6 +8,7 @@ import { detectCardBrand } from "../../lib/cardBrand";
 import { OMISE_PUBLIC_KEY } from "../../lib/config";
 import { draft } from "../../lib/draft";
 import { calculateFeeUsd, form6Problems } from "../../lib/fees";
+import { europeScopeProblems } from "../../lib/scopes";
 import { FUNCTIONS_URL, supabase } from "../../lib/supabase";
 import { unsaved } from "../../lib/unsaved";
 import "./Payment.css";
@@ -46,10 +47,12 @@ async function loadPaymentGate() {
 
   // The Europe-wide shortcut on Form 1 goes straight to payment without the other forms.
   if (data.form1.europeWideRecognition && !filled(data.form6)) {
+    const unchosen = europeScopeProblems(data.form1);
+    if (unchosen.length) return { state: "incomplete", missing: ["Form 1"], problems: unchosen };
     return {
       state: "ready",
       fee: calculateFeeUsd(data.form1, null),
-      paymentData: { ...EMPTY_PAYMENT_DATA, selectedScopes: ["Europe-wide Recognition"], europeWideRecognition: true },
+      paymentData: { ...EMPTY_PAYMENT_DATA, selectedScopes: data.form1.europeScopes, europeWideRecognition: true },
     };
   }
   if (missing.length) return { state: "incomplete", missing };
