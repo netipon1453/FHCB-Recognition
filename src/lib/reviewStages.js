@@ -68,7 +68,10 @@ export function decisionOptions(status, { reviewsState, unchecked, aiFound, aiPa
     );
   }
   if (status === "correction") return [option("review", "Back to pending review", "review"), option("rejected", "Reject", "reject")];
-  if (status === "onsite") return [option("approved", "Approve · inspection passed", "approve"), option("onsite_failed", "Not passed · applicant fixes", "reject")];
+  if (status === "onsite") {
+    // Reject needs no visit: it closes an application whose applicant gave up or can no longer be assessed.
+    return [option("approved", "Approve · inspection passed", "approve"), option("onsite_failed", "Not passed · applicant fixes", "reject"), option("rejected", "Reject without a result", "reject")];
+  }
   if (status === "onsite_failed") return capped([option("onsite", "New inspection round", "review"), option("rejected", "Reject", "reject")]);
   if (status === "rejected") return [option("pending", "Reopen application", "review")];
   if (status === "approved") return [option("review", "Reopen application", "review")];

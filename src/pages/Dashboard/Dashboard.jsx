@@ -7,6 +7,7 @@ import { confirmAction, notifyError, notifySuccess, notifyWarning, showProgress 
 import { currentCertificate, fetchMyCertificates } from "../../lib/certificates";
 import { draft } from "../../lib/draft";
 import { removeFiles } from "../../lib/dataReset";
+import { checkPayment, PAYMENT_CHECK_MESSAGE } from "../../lib/payments";
 import { describeSlot, fetchMyAppointments, openAppointment } from "../../lib/onsite";
 import { freeRounds, roundsUsedBy } from "../../lib/reviewStages";
 import { supabase } from "../../lib/supabase";
@@ -71,6 +72,7 @@ export default function Dashboard() {
   const [certificates, setCertificates] = useState([]);
   const [appointments, setAppointments] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [checks, setChecks] = useState({});
 
   useEffect(() => {
     fetchMyCertificates().then(setCertificates);
@@ -86,8 +88,18 @@ export default function Dashboard() {
           "Checking payment status",
           "Waiting for confirmation from your bank. Please do not close this page.",
         );
-        const { data, outcome } = await waitForPaymentResult(() => cancelled, searchParams.get("application"));
+        const applicationId = searchParams.get("application");
+        let { data, outcome } = await waitForPaymentResult(() => cancelled, applicationId);
         if (cancelled) return;
+
+        // No word from the webhook yet: ask the payment provider once.
+        if (outcome === "pending" && applicationId) {
+          const result = await checkPayment(applicationId).catch(error => (console.error(error), null));
+          if (cancelled) return;
+          if (result?.state === "successful") outcome = "successful";
+          else if (["failed", "released"].includes(result?.state)) outcome = "failed";
+          if (outcome !== "pending") data = null;
+        }
 
         setSearchParams({}, { replace: true });
         if (outcome === "successful") {
@@ -96,7 +108,7 @@ export default function Dashboard() {
         } else if (outcome === "failed") {
           notifyError("The payment was not completed. You can try again from your application.");
         } else {
-          notifyWarning("We are still waiting for confirmation from your bank. The status below will update shortly.");
+          notifyWarning("We are still waiting for confirmation from your bank. Use \"Check payment status\" on your application to look again.");
         }
         if (data) {
           setApps(data);
@@ -170,6 +182,22 @@ export default function Dashboard() {
       notifyError(error.message || "The draft could not be deleted. Please try again.");
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function checkPendingPayment(app) {
+    setChecks(current => ({ ...current, [app.id]: { busy: true } }));
+    try {
+      const result = await checkPayment(app.id);
+      setChecks(current => ({ ...current, [app.id]: { message: PAYMENT_CHECK_MESSAGE[result.state] ?? result.state, authorizeUri: result.authorizeUri } }));
+      if (["successful", "failed", "released", "none"].includes(result.state)) {
+        if (result.state === "successful" && draft.id === app.id) draft.clear();
+        const { data } = await fetchApps();
+        if (data) setApps(data);
+      }
+    } catch (error) {
+      console.error(error);
+      setChecks(current => ({ ...current, [app.id]: { message: error.message } }));
     }
   }
 
@@ -256,6 +284,17 @@ export default function Dashboard() {
                             <div>{item.text} {item.action}</div>
                           </div>
                         ))}
+                        {((app.payments || []).some(p => p.status === "pending") || checks[app.id]?.message) && (
+                          <div className="status-note" role="status">
+                            <div>{checks[app.id]?.message ?? "A payment is waiting for confirmation. The application is locked until it has a result."}</div>
+                            {checks[app.id]?.authorizeUri && <div><a href={checks[app.id].authorizeUri}>Continue at your bank</a></div>}
+                            {(app.payments || []).some(p => p.status === "pending") && (
+                              <button type="button" className="link-button" disabled={checks[app.id]?.busy} onClick={() => checkPendingPayment(app)}>
+                                {checks[app.id]?.busy ? "Checking…" : "Check payment status"}
+                              </button>
+                            )}
+                          </div>
+                        )}
                         {(() => {
                           const open = appointmentFor(app.id);
                           if (!["onsite_pending", "onsite_failed"].includes(app.status)) return null;

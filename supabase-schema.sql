@@ -612,8 +612,12 @@ as $$
     'address', concat_ws(', ',
       nullif(form2->>'house_number', ''), nullif(form2->>'street_road', ''), nullif(form2->>'city', ''),
       nullif(form2->>'state_province', ''), nullif(form2->>'postal_code', ''), nullif(form1->>'country', '')),
-    'scopes', coalesce(form6->'scopeOfActivities', '[]'::jsonb),
-    'otherScope', form6->>'otherScope'
+    -- Form 6 chooses the scopes; the Europe-wide shortcut skips it and chooses them on Form 1 (src/lib/scopes.js)
+    'scopes', case
+      when jsonb_typeof(form6->'scopeOfActivities') = 'array' and form6->'scopeOfActivities' <> '[]'::jsonb then form6->'scopeOfActivities'
+      when form1->>'europeWideRecognition' = 'true' and jsonb_typeof(form1->'europeScopes') = 'array' then form1->'europeScopes'
+      else '[]'::jsonb end,
+    'otherScope', coalesce(nullif(form6->>'otherScope', ''), form1->>'europeOtherScope')
   )
   from public.fhcb_applications
   where id = p_application_id;
@@ -1151,6 +1155,15 @@ begin
     end if;
   end loop;
 
+  -- an application that was sent can only move on while its successful payment is on record
+  if 'payments' = any(p_categories) and not 'applications' = any(p_categories) and exists (
+    select 1 from public.payments p join public.fhcb_applications a on a.id = p.application_id
+     where (everything or a.id = any(ids)) and p.status = 'successful' and a.status <> 'draft'
+  ) then
+    raise exception 'Payments of applications that were already sent cannot be deleted on their own: those applications could never move on. Delete the applications instead.'
+      using errcode = '22023';
+  end if;
+
   if 'applications' = any(p_categories) then
     -- an application takes everything attached to it with it (on delete cascade), so those are counted first
     counts := jsonb_build_object(
@@ -1179,7 +1192,10 @@ begin
     end if;
     -- 'files' deletes nothing here: the uploaded files are removed from storage by the website, after this call has checked the password
     if 'reports' = any(p_categories) then
-      delete from public.application_reports where everything or application_id = any(ids);
+      -- the sent report of a correction still open is what tells the applicant what to fix
+      delete from public.application_reports r where (everything or r.application_id = any(ids))
+        and not (r.status = 'sent' and exists (
+          select 1 from public.fhcb_applications a where a.id = r.application_id and a.status = 'needs_correction'));
       get diagnostics n = row_count;
       counts := counts || jsonb_build_object('reports', n);
     end if;
@@ -1204,16 +1220,22 @@ begin
       counts := counts || jsonb_build_object('ai_reviews', n);
     end if;
     if 'history' = any(p_categories) then
-      delete from public.application_events where everything or application_id = any(ids);
+      -- kept: the entry that opened a correction still open, and the submission an application waiting for review is dated by
+      delete from public.application_events e where (everything or e.application_id = any(ids))
+        and e.id not in (
+          select distinct on (k.application_id) k.id
+            from public.application_events k
+            join public.fhcb_applications a on a.id = k.application_id
+           where (a.status = 'needs_correction' and k.to_status = 'needs_correction')
+              or (a.status in ('submitted', 'under_review') and k.to_status = 'submitted')
+           order by k.application_id, k.created_at desc, k.id desc
+        );
       get diagnostics n = row_count;
       counts := counts || jsonb_build_object('history', n);
     end if;
   end if;
 
-  -- certificate numbers start again at 1 once no certificate is left
-  if not exists (select 1 from public.application_certificates) then
-    perform setval('public.certificate_number_seq', 1, false);
-  end if;
+  -- certificate numbers are never used again: a deleted certificate may already have been handed out
 
   insert into public.data_reset_log (admin_id, admin_email, deleted, categories, application_ids)
   values (auth.uid(), auth.jwt() ->> 'email', counts, p_categories, p_application_ids);
@@ -1293,6 +1315,22 @@ alter table public.assessors enable row level security;
 drop policy if exists "admin manages assessors" on public.assessors;
 create policy "admin manages assessors" on public.assessors
   for all to authenticated using (public.is_admin()) with check (public.is_admin());
+-- A certificate names the scopes it covers: an application without any cannot pass.
+create or replace function public.require_scope_before_pass()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.status is distinct from old.status and new.status in ('onsite_pending', 'approved')
+     and coalesce(public.certificate_snapshot(new.id)->'scopes', '[]'::jsonb) = '[]'::jsonb then
+    raise exception 'No scope of recognition is recorded on this application' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.require_scope_before_pass() from public, anon, authenticated;
+drop trigger if exists require_scope_before_pass on public.fhcb_applications;
+create trigger require_scope_before_pass before update of status on public.fhcb_applications
+for each row execute function public.require_scope_before_pass();
+
 -- Assessment results require a submitted, confirmed appointment.
 create or replace function public.guard_assessment_result()
 returns trigger language plpgsql security definer set search_path = public as $$
@@ -1410,6 +1448,8 @@ as $$
     ('needs_correction', 'rejected'),
     ('onsite_pending',   'approved'),
     ('onsite_pending',   'onsite_failed'),
+    -- the applicant gave up or can no longer be assessed: no visit is needed to close the application
+    ('onsite_pending',   'rejected'),
     ('onsite_failed',    'onsite_pending'),
     ('onsite_failed',    'rejected'),
     ('approved',         'under_review'),
@@ -1870,12 +1910,18 @@ create or replace function public.retry_failed_emails()
 returns void language plpgsql security definer set search_path = public, extensions, net as $$
 declare r record;
 begin
+  -- Two kinds of mail wait here: one that was tried and failed (attempts > 0, at most 5 rounds), and one that was never tried,
+  -- because e-mail was not configured or the first call was lost (attempts = 0, for a week).
   for r in
-    select id from public.email_outbox
-     where sent_at is null and attempts > 0 and retries < 5 and next_attempt_at is not null and next_attempt_at <= now()
-     order by created_at limit 20
+    select id, attempts from public.email_outbox
+     where sent_at is null
+       and ((attempts > 0 and retries < 5 and next_attempt_at is not null and next_attempt_at <= now())
+         or (attempts = 0 and created_at > now() - interval '7 days' and coalesce(next_attempt_at, created_at) <= now()))
+     order by coalesce(next_attempt_at, created_at) limit 20
   loop
-    update public.email_outbox set attempts = 0, retries = retries + 1, next_attempt_at = now() + interval '1 minute' where id = r.id;
+    update public.email_outbox
+       set attempts = 0, retries = retries + case when r.attempts > 0 then 1 else 0 end, next_attempt_at = now() + interval '4 minutes'
+     where id = r.id;
     perform net.http_post(
       url := public.edge_functions_url() || '/send-email',
       headers := jsonb_build_object('Content-Type', 'application/json'),
@@ -1886,6 +1932,37 @@ begin
 end;
 $$;
 revoke all on function public.retry_failed_emails() from public, anon, authenticated;
+
+-- The "Send again" button of the administrator: the oldest 20 unsent mails, however old and however often they failed.
+create or replace function public.resend_unsent_emails()
+returns integer language plpgsql security definer set search_path = public, extensions, net as $$
+declare
+  r record;
+  n integer := 0;
+begin
+  if not public.is_admin() then
+    raise exception 'Administrators only' using errcode = '42501';
+  end if;
+  for r in
+    select id from public.email_outbox
+     -- one that was just claimed is being sent right now
+     where sent_at is null and (attempts = 0 or next_attempt_at is null or next_attempt_at <= now())
+     order by created_at limit 20
+  loop
+    update public.email_outbox set attempts = 0, retries = 0, next_attempt_at = now() + interval '4 minutes' where id = r.id;
+    perform net.http_post(
+      url := public.edge_functions_url() || '/send-email',
+      headers := jsonb_build_object('Content-Type', 'application/json'),
+      body := jsonb_build_object('record', jsonb_build_object('id', r.id)),
+      timeout_milliseconds := 5000
+    );
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+revoke all on function public.resend_unsent_emails() from public, anon;
+grant execute on function public.resend_unsent_emails() to authenticated;
 
 select cron.unschedule('retry-failed-emails') where exists (select 1 from cron.job where jobname = 'retry-failed-emails');
 select cron.schedule('retry-failed-emails', '*/5 * * * *', 'select public.retry_failed_emails()');
@@ -2107,6 +2184,7 @@ declare
   cols text;
   sets text;
   n bigint;
+  top_number bigint;
   counts jsonb := '{}'::jsonb;
 begin
   if not public.is_admin() then
@@ -2122,10 +2200,11 @@ begin
   end if;
 
   -- the rows are put back exactly as saved: the triggers that write status history, send e-mail or check a status change must not run again
+  -- With the triggers on, the restored rows would be rewritten or refused one by one, so nothing is restored at all.
   begin
     perform set_config('session_replication_role', 'replica', true);
   exception when others then
-    raise notice 'Could not switch the triggers off (%); restoring with them on', sqlerrm;
+    raise exception 'The backup was not restored: the database triggers could not be switched off (%)', sqlerrm;
   end;
 
   foreach item slice 1 in array plan loop
@@ -2145,6 +2224,21 @@ begin
     get diagnostics n = row_count;
     counts := counts || jsonb_build_object(item[1], n);
   end loop;
+
+  -- the next certificate must not repeat a number that came back with the backup
+  select max(substring(number from '([0-9]+)$')::bigint) into top_number from public.application_certificates;
+  if top_number > 0 then
+    perform setval('public.certificate_number_seq',
+      greatest(top_number, (select case when is_called then last_value else 0 end from public.certificate_number_seq)), true);
+  end if;
+
+  -- baselines of open correction rounds are not in the backup, and the triggers that record them were off
+  if to_regclass('public.fhcb_correction_baselines') is not null then
+    execute 'insert into public.fhcb_correction_baselines(application_id, baseline, opened_at, legacy)
+      select a.id, public._fhcb_correction_forms(to_jsonb(a)), now(), true
+      from public.fhcb_applications a where a.status = ''needs_correction''
+      on conflict (application_id) do nothing';
+  end if;
   return counts;
 end;
 $$;

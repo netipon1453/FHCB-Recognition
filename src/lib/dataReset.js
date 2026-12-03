@@ -14,15 +14,15 @@ export const KINDS = [
     label: "Applications and everything attached",
     detail: "the applications with all the records below and their uploaded files",
   },
-  { key: "payments", label: "Payments", detail: "the payment records. A receipt can no longer be shown for the application" },
+  { key: "payments", label: "Payments", detail: "payment records of drafts only. Refused when an application already sent has a successful payment: delete that application instead" },
   { key: "files", label: "Uploaded files", detail: "the documents in storage only; the applications stay but their files can no longer be opened", noCount: true },
   { key: "form_reviews", label: "Form review marks", detail: "the OK / Needs fix marks the team set on the six forms" },
-  { key: "reports", label: "Reports", detail: "the review and correction reports sent to applicants" },
+  { key: "reports", label: "Reports", detail: "the review and correction reports. The report of a correction still open is kept" },
   { key: "appointments", label: "On-site appointments", detail: "dates offered, requested and confirmed" },
-  { key: "certificates", label: "Certificates", detail: "provisional and full; numbering starts again at 1 when none is left" },
+  { key: "certificates", label: "Certificates", detail: "provisional and full; their numbers are not used again" },
   { key: "notes", label: "Officer notes", detail: "the internal notes list" },
   { key: "ai_reviews", label: "AI checks", detail: "results of the AI document checks" },
-  { key: "history", label: "Status history", detail: "the record of status changes" },
+  { key: "history", label: "Status history", detail: "the record of status changes. Entries that unfinished applications still need are kept" },
 ];
 
 export const COUNT_LABELS = { payments: "Payments", ...Object.fromEntries(KINDS.map(kind => [kind.key, kind.label])) };
@@ -53,11 +53,18 @@ export async function fetchScopeCounts(ids = null) {
   return Object.fromEntries(entries);
 }
 
+const PAGE = 1000;
+
 async function listFiles(prefix) {
-  const { data, error } = await supabase.storage.from(BUCKET).list(prefix, { limit: 1000 });
-  if (error) throw error;
+  const entries = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await supabase.storage.from(BUCKET).list(prefix, { limit: PAGE, offset });
+    if (error) throw error;
+    entries.push(...(data ?? []));
+    if ((data ?? []).length < PAGE) break;
+  }
   const files = [];
-  for (const entry of data ?? []) {
+  for (const entry of entries) {
     const path = prefix ? `${prefix}/${entry.name}` : entry.name;
     if (entry.id) files.push(path);
     else files.push(...(await listFiles(path)));

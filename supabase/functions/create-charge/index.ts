@@ -67,12 +67,21 @@ function form6Problems(form6: Record<string, unknown> | null) {
   return problems;
 }
 
+// The Europe-wide shortcut skips Form 6, so its scopes come from Form 1. Same rule as src/lib/scopes.js.
+function europeScopeProblems(form1: Record<string, unknown> | null) {
+  const scopes = Array.isArray(form1?.europeScopes) ? (form1!.europeScopes as unknown[]).filter(Boolean) : [];
+  if (!scopes.length) return ["Form 1, Europe-wide recognition: choose at least one scope."];
+  if (scopes.includes("Others") && !String(form1!.europeOtherScope ?? "").trim()) return ["Form 1, Europe-wide recognition: specify the other scope."];
+  return [];
+}
+
 function calculateFeeUsd(form1: Record<string, unknown> | null, form6: Record<string, unknown> | null) {
   const europe = form1?.europeWideRecognition === true;
 
   const pickedScopes = Array.isArray(form6?.scopeOfActivities) ? (form6!.scopeOfActivities as unknown[]).length : 0;
 
-  const scopeCount = pickedScopes > 0 ? pickedScopes : europe ? 1 : 0;
+  const europeScopes = Array.isArray(form1?.europeScopes) ? (form1!.europeScopes as unknown[]).length : 0;
+  const scopeCount = pickedScopes > 0 ? pickedScopes : europe ? Math.max(1, europeScopes) : 0;
 
   const halal = countPeople(form6?.halalAuditors);
   const technical = countPeople(form6?.technicalAuditors);
@@ -89,6 +98,59 @@ function calculateFeeUsd(form1: Record<string, unknown> | null, form6: Record<st
   return { scopeCount, scopeFee, auditorFee, europeFee, total: scopeFee + auditorFee + europeFee };
 }
 
+// A charge normally gets its result from the webhook. When that never arrives the pending payment keeps the application locked, so
+// the applicant or an administrator can have it looked up. A charge the provider still holds as pending is never cancelled here:
+// it could still be paid, and a second charge would take the money twice.
+// deno-lint-ignore no-explicit-any
+async function checkPendingPayment(admin: any, application: { id: string; status: string }) {
+  const stamp = () => new Date().toISOString();
+  const submit = () => admin.from("fhcb_applications").update({ status: "submitted" }).eq("id", application.id).eq("status", "draft");
+
+  const { data: rows, error } = await admin
+    .from("payments")
+    .select("id, charge_id, created_at, status")
+    .eq("application_id", application.id)
+    .in("status", ["pending", "successful"])
+    .limit(1);
+  if (error) return { status: 500, body: { error: "The payment could not be read" } };
+  const payment = rows?.[0];
+  if (!payment) return { status: 200, body: { state: "none" } };
+  if (payment.status === "successful") {
+    if (application.status === "draft") await submit();
+    return { status: 200, body: { state: "successful" } };
+  }
+
+  if (!payment.charge_id) {
+    if (Date.now() - Date.parse(payment.created_at) < STALE_RESERVATION_MINUTES * 60_000) return { status: 200, body: { state: "waiting" } };
+    await admin.from("payments").update({ status: "failed", updated_at: stamp() }).eq("id", payment.id).eq("status", "pending").is("charge_id", null);
+    return { status: 200, body: { state: "released" } };
+  }
+
+  const omiseKey = Deno.env.get("OMISE_SECRET_KEY");
+  if (!omiseKey) return { status: 500, body: { error: "Payment is not configured (OMISE_SECRET_KEY missing)" } };
+
+  let charge;
+  try {
+    const response = await fetch("https://api.omise.co/charges/" + payment.charge_id, {
+      headers: { Authorization: "Basic " + btoa(omiseKey + ":") },
+    });
+    charge = await response.json();
+    if (!response.ok || charge.object !== "charge") throw new Error(charge.code ?? String(response.status));
+  } catch (failure) {
+    console.error("Could not verify charge", payment.charge_id, String(failure));
+    return { status: 502, body: { error: "The payment provider could not confirm this payment. Please try again later." } };
+  }
+
+  if (charge.status === "pending") return { status: 200, body: { state: "waiting", authorizeUri: charge.authorize_uri ?? null } };
+
+  const { error: updateError } = await admin.from("payments").update({ status: charge.status, updated_at: stamp() }).eq("id", payment.id);
+  if (updateError) return { status: 500, body: { error: "The payment result could not be saved" } };
+  if (charge.status !== "successful") return { status: 200, body: { state: "failed" } };
+  const { error: submitError } = await submit();
+  if (submitError) return { status: 500, body: { error: "The payment succeeded but the application could not be submitted" } };
+  return { status: 200, body: { state: "successful" } };
+}
+
 Deno.serve(async req => {
   const corsHeaders = corsFor(req);
 
@@ -101,15 +163,16 @@ Deno.serve(async req => {
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) return json({ error: "Missing authorization" }, 401);
 
-  let body: { token?: unknown; applicationId?: unknown };
+  let body: { action?: unknown; token?: unknown; applicationId?: unknown };
   try {
     body = await req.json();
   } catch {
     return json({ error: "Invalid JSON body" }, 400);
   }
 
-  const { token, applicationId } = body;
-  if (typeof token !== "string" || !token.startsWith("tokn_") || typeof applicationId !== "string") {
+  const { action, token, applicationId } = body;
+  const checking = action === "check";
+  if (typeof applicationId !== "string" || (!checking && (typeof token !== "string" || !token.startsWith("tokn_")))) {
     return json({ error: "token and applicationId are required" }, 400);
   }
 
@@ -132,6 +195,12 @@ Deno.serve(async req => {
     .eq("id", applicationId)
     .maybeSingle();
   if (!application) return json({ error: "Application not found" }, 404);
+
+  // Row level security lets only the owner and an administrator read the application, so reaching this line is the permission.
+  if (checking) {
+    const result = await checkPendingPayment(createClient(supabaseUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!), application);
+    return json(result.body, result.status);
+  }
 
   if (application.status !== "draft" && application.status !== "submitted") {
     return json({ error: "This application can no longer be paid" }, 409);
@@ -210,7 +279,7 @@ Deno.serve(async req => {
 
   // Same rule as src/lib/fees.js: without the Europe-wide shortcut, Form 6 must be complete before anything is charged.
   const europeShortcut = (locked?.form1 as Record<string, unknown> | null)?.europeWideRecognition === true && !hasContent(locked?.form6);
-  const problems = europeShortcut ? [] : form6Problems(locked?.form6 ?? null);
+  const problems = europeShortcut ? europeScopeProblems(locked?.form1 ?? null) : form6Problems(locked?.form6 ?? null);
   if (problems.length) {
     await releaseReservation();
     return json({ error: `The application is not complete: ${problems.join(" ")}` }, 400);
@@ -226,7 +295,7 @@ Deno.serve(async req => {
   const form = new URLSearchParams({
     amount: String(amount),
     currency,
-    card: token,
+    card: token as string,
     description: "FHCB application " + application.application_code,
     return_uri: siteUrl + "/dashboard?payment=return&application=" + encodeURIComponent(applicationId),
     "metadata[application_id]": application.id,

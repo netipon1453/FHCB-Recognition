@@ -14,21 +14,9 @@ import FormShell, {
 import useDraftForm, { revealFirstError, useUploads } from "../../../components/FormKit/useFormKit";
 import { draft } from "../../../lib/draft";
 import { notifyError, notifySuccess } from "../../../lib/notify";
+import { SCOPE_OPTIONS as SCOPES } from "../../../lib/scopes";
 import { supabase } from "../../../lib/supabase";
 import "./Form6.css";
-
-const SCOPES = [
-  "Food",
-  "Beverages",
-  "Chemical Products",
-  "Biological Products (including Microbiological Products)",
-  "Cosmetics",
-  "Pharmaceuticals",
-  "Health Supplements",
-  "Slaughterhouses",
-  "Animal Products",
-  "Others",
-].map(scope => [scope, scope]);
 
 const SECTIONS = {
   president: {

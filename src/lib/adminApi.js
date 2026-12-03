@@ -364,13 +364,24 @@ export async function fetchLatestAiReview(applicationId, reviewId) {
 let emailTableMissing = false;
 export async function fetchEmailFailureCount() {
   if (emailTableMissing) return null;
+  // not sent: it failed with an error, or nobody has even tried it for a quarter of an hour
+  const waiting = new Date(Date.now() - 15 * 60_000).toISOString();
   const { count, error } = await supabase.from("email_outbox").select("id", { count: "exact", head: true })
-    .is("sent_at", null).not("error", "is", null);
+    .is("sent_at", null).or(`error.not.is.null,and(attempts.eq.0,created_at.lt.${waiting})`);
   if (error) {
     if (error.code === "PGRST205" || error.code === "42P01" || /not find the table|does not exist/i.test(error.message ?? "")) emailTableMissing = true;
     return null;
   }
   return count;
+}
+
+// Asks the database to send the oldest unsent mails again. Resolves to the number queued.
+export async function resendUnsentEmails() {
+  const { data, error } = await supabase.rpc("resend_unsent_emails");
+  if (!error) return { queued: data };
+  console.error(error);
+  if (error.code === "PGRST202") return { message: "Sending again is not available yet: the database has to be updated." };
+  return { message: "The emails could not be queued. Please try again." };
 }
 
 export async function runAiReview(applicationId) {
