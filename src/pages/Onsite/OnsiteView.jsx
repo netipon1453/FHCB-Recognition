@@ -21,6 +21,7 @@ import {
   requestDates,
   slotToIso,
 } from "../../lib/onsite";
+import { freeRounds, roundsUsedBy } from "../../lib/reviewStages";
 import "./Onsite.css";
 
 function Slot({ iso, end }) {
@@ -132,6 +133,7 @@ export default function OnsiteView() {
   const { loading, application, appointments } = state;
   const open = openAppointment(appointments);
   const past = appointments.filter(item => item !== open);
+  const noRoundLeft = !open && !freeRounds(roundsUsedBy(appointments)).length;
   const organisation = application?.form1?.company_name;
   const letterInfo = { code: application?.application_code, organisation };
 
@@ -215,7 +217,7 @@ export default function OnsiteView() {
 
           {application?.status === "onsite_failed" && (
             <div role="status">
-              <p><strong>The last on-site assessment was not passed.</strong> Please fix the points raised before the next inspection.</p>
+              <p><strong>The last on-site assessment was not passed.</strong>{!noRoundLeft && " Please fix the points raised before the next inspection."}</p>
               {application.review_note && <p className="onsite-note">{application.review_note}</p>}
             </div>
           )}
@@ -225,6 +227,8 @@ export default function OnsiteView() {
             <p>Loading...</p>
           ) : !application ? (
             <p>This application was not found.</p>
+          ) : noRoundLeft && ["onsite_pending", "onsite_failed"].includes(application.status) ? (
+            <p>All three on-site assessment rounds have been used. CICOT will inform you of its decision.</p>
           ) : !open ? (
             application.status === "onsite_pending" || application.status === "onsite_failed" ? (
               <>

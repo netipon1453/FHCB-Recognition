@@ -21,6 +21,7 @@ import { aiPassed } from "../../lib/aiFindings";
 import { fetchFormReviews, uncheckedForms } from "../../lib/formReviews";
 import { addNote } from "../../lib/notes";
 import { createAppointment, fetchAppointments, isUnsentDraft, onsiteStage, openAppointment } from "../../lib/onsite";
+import { ROUNDS_USED_UP, freeRounds, roundsUsedBy } from "../../lib/reviewStages";
 import { returnTextFor, sendCorrectionReport } from "../../lib/reports";
 import { fetchDefaultSignature, signatureSnapshot } from "../../lib/signatures";
 import { countBuckets } from "../../lib/workQueue";
@@ -195,6 +196,18 @@ export default function Admin() {
       }
       if (left.length && !aiPassed((await fetchLatestAiReview(app.id)).review, app)) {
         toast(`Check all six forms first. Not checked yet: ${left.map(no => `Form ${no}`).join(", ")}.`, "info");
+        return false;
+      }
+    }
+    // Once the three on-site rounds are used there is no further visit to send the application to.
+    if (status === "onsite" && app.status !== "onsite") {
+      const { appointments, unavailable } = await fetchAppointments(app.id);
+      if (unavailable) {
+        toast("Could not verify the on-site rounds. Try again before recording a decision.", "info");
+        return false;
+      }
+      if (!freeRounds(roundsUsedBy(appointments)).length) {
+        toast(ROUNDS_USED_UP, "info");
         return false;
       }
     }

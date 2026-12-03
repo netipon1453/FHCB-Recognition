@@ -777,10 +777,17 @@ begin
     raise exception 'An on-site appointment needs an application that is waiting for its on-site assessment'
       using errcode = '42501';
   end if;
-  -- round 0 (the default) means "the next round"; an administrator can also choose a free round number
+  -- an application has rounds 1 to 3; round 0 (the default) means "the first free one"
   if coalesce(new.round, 0) < 1 then
-    select coalesce(max(round), 0) + 1 into new.round
-      from public.onsite_appointments where application_id = new.application_id;
+    select n into new.round from generate_series(1, 3) as n
+      where not exists (select 1 from public.onsite_appointments
+                        where application_id = new.application_id and round = n and status <> 'cancelled')
+      order by n limit 1;
+    if new.round is null then
+      raise exception 'All 3 on-site assessment rounds have been used' using errcode = '23514';
+    end if;
+  elsif new.round > 3 then
+    raise exception 'All 3 on-site assessment rounds have been used' using errcode = '23514';
   elsif exists (select 1 from public.onsite_appointments
                 where application_id = new.application_id and round = new.round and status <> 'cancelled') then
     raise exception 'That round already has an appointment' using errcode = '23505';

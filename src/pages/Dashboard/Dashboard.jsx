@@ -8,6 +8,7 @@ import { currentCertificate, fetchMyCertificates } from "../../lib/certificates"
 import { draft } from "../../lib/draft";
 import { removeFiles } from "../../lib/dataReset";
 import { describeSlot, fetchMyAppointments, openAppointment } from "../../lib/onsite";
+import { freeRounds, roundsUsedBy } from "../../lib/reviewStages";
 import { supabase } from "../../lib/supabase";
 import "./Dashboard.css";
 
@@ -243,7 +244,9 @@ export default function Dashboard() {
                         <span className={`status-pill status-${app.status}`}>{statusLabel(app.status)}</span>
                         {app.review_note && NOTE_LABEL[app.status] && (
                           <div className="review-message">
-                            <strong>{NOTE_LABEL[app.status]}</strong>
+                            <strong>
+                              {app.status === "onsite_failed" && !freeRounds(roundsUsedBy((appointments ?? []).filter(item => item.application_id === app.id))).length ? "Message from CICOT" : NOTE_LABEL[app.status]}
+                            </strong>
                             <p>{app.review_note}</p>
                           </div>
                         )}
@@ -260,7 +263,8 @@ export default function Dashboard() {
                             return <div className="status-note">📅 On-site assessment: {describeSlot(open.scheduled_at, open.scheduled_end_date).local}</div>;
                           }
                           if (!open && appointments) {
-                            return <div className="status-note"><strong>Waiting for CICOT to set the on-site date</strong></div>;
+                            const left = freeRounds(roundsUsedBy(appointments.filter(item => item.application_id === app.id))).length;
+                            return <div className="status-note"><strong>{left ? "Waiting for CICOT to set the on-site date" : "All three on-site rounds have been used. Waiting for CICOT's decision"}</strong></div>;
                           }
                           const waiting = ["requested", "change_requested"].includes(open?.status);
                           if (!waiting) return null;

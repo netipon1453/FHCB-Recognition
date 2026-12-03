@@ -2,7 +2,7 @@
 // Run with: npm test   (no network, no database)
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decisionOptions, reviewStages } from "../src/lib/reviewStages.js";
+import { decisionOptions, freeRounds, reviewStages, roundsUsedBy } from "../src/lib/reviewStages.js";
 
 const states = app => reviewStages(app).map(step => step.state);
 const open = result => result.filter(item => !item.locked).map(item => item.to);
@@ -59,6 +59,21 @@ describe("decisionOptions", () => {
     const result = decisionOptions("review", { ...base, flagged: [1] });
     assert.deepEqual(open(result), ["correction", "rejected"]);
     assert.match(result[0].locked, /1 form needs a fix/);
+  });
+
+  test("with the three on-site rounds used, the application cannot be sent to on-site again", () => {
+    const roundsUsed = [3, 2, 1];
+    assert.deepEqual(open(decisionOptions("onsite_failed", { ...base, roundsUsed })), ["rejected"]);
+    assert.deepEqual(open(decisionOptions("review", { ...base, roundsUsed })), ["approved", "correction", "rejected"]);
+    assert.match(decisionOptions("onsite_failed", { ...base, roundsUsed })[0].locked, /3 on-site/);
+    assert.deepEqual(open(decisionOptions("onsite", { ...base, roundsUsed })), ["approved", "onsite_failed"]);
+    assert.deepEqual(open(decisionOptions("onsite_failed", { ...base, roundsUsed: [1, 2] })), ["onsite", "rejected"]);
+  });
+
+  test("a cancelled round can be used again", () => {
+    const appointments = [{ round: 1, status: "completed" }, { round: 2, status: "cancelled" }, { round: 3, status: "confirmed" }];
+    assert.deepEqual(freeRounds(roundsUsedBy(appointments)), [2]);
+    assert.deepEqual(freeRounds([1, 2, 3, 4]), []);
   });
 
   test("every later status keeps its own decisions", () => {

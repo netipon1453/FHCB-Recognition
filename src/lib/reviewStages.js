@@ -31,11 +31,19 @@ export function reviewStages(app) {
   return [step("submitted", "Submitted", "done"), documents, onsite, certificate];
 }
 
+// An application gets three on-site assessment rounds. A round is used by any appointment that was not cancelled.
+export const ONSITE_ROUNDS = [1, 2, 3];
+export const roundsUsedBy = appointments => appointments.filter(item => item.status !== "cancelled").map(item => item.round);
+export const freeRounds = used => ONSITE_ROUNDS.filter(round => !used.includes(round));
+export const ROUNDS_USED_UP = "All 3 on-site assessment rounds have been used.";
+
 // The decisions offered for an application. A locked one stays visible and says why. This only guards the screen:
 // changeStatus (Admin.jsx) and the database check the same rules again when a button is used.
 // reviewsState: "loading", "ready" or "unavailable". unchecked: the numbers of the forms not yet marked.
-export function decisionOptions(status, { reviewsState, unchecked, aiFound, aiPassed = false, flagged = [] }) {
+export function decisionOptions(status, { reviewsState, unchecked, aiFound, aiPassed = false, flagged = [], roundsUsed = [] }) {
   const option = (to, label, tone, extra = {}) => ({ to, label, tone, locked: "", options: undefined, ...extra });
+  // with no round left, the application cannot be sent (back) to the on-site stage
+  const capped = list => (freeRounds(roundsUsed).length ? list : list.map(item => (item.to === "onsite" && !item.locked ? { ...item, locked: ROUNDS_USED_UP } : item)));
 
   if (status === "pending" || status === "review") {
     const list = [
@@ -49,7 +57,7 @@ export function decisionOptions(status, { reviewsState, unchecked, aiFound, aiPa
     // either way of checking will do: the six forms marked by hand, or an AI check that found nothing at all (aiPassed)
     else if (reviewsState === "ready" && unchecked.length && !aiPassed) reason = `Check all six forms first. ${unchecked.length} left.`;
     if (!reason) {
-      if (reviewsState !== "ready" || !flagged.length) return list;
+      if (reviewsState !== "ready" || !flagged.length) return capped(list);
       // the same rule as the check made when the button is used (reviewGate): a form that needs a fix stops a pass
       const fix = `${flagged.length === 1 ? "1 form needs" : `${flagged.length} forms need`} a fix. Return the application, or remove the flag.`;
       return list.map(item => (item.to === "approved" || item.to === "onsite" ? { ...item, locked: fix } : item));
@@ -61,7 +69,7 @@ export function decisionOptions(status, { reviewsState, unchecked, aiFound, aiPa
   }
   if (status === "correction") return [option("review", "Back to pending review", "review"), option("rejected", "Reject", "reject")];
   if (status === "onsite") return [option("approved", "Approve · inspection passed", "approve"), option("onsite_failed", "Not passed · applicant fixes", "reject")];
-  if (status === "onsite_failed") return [option("onsite", "New inspection round", "review"), option("rejected", "Reject", "reject")];
+  if (status === "onsite_failed") return capped([option("onsite", "New inspection round", "review"), option("rejected", "Reject", "reject")]);
   if (status === "rejected") return [option("pending", "Reopen application", "review")];
   if (status === "approved") return [option("review", "Reopen application", "review")];
   return [];

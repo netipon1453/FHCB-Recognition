@@ -22,6 +22,7 @@ import {
   sendAppointment,
   updateAppointmentPlan,
 } from "../../lib/onsite";
+import { ONSITE_ROUNDS, ROUNDS_USED_UP, freeRounds, roundsUsedBy } from "../../lib/reviewStages";
 
 // the summary shown in the confirmation dialogs is HTML, so what the administrator typed is escaped first
 const escapeText = value => String(value ?? "").replace(/[&<>]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[ch]);
@@ -237,12 +238,11 @@ export default function AdminOnsite({ app }) {
   const past = appointments.filter(item => item !== open);
   const atOnsiteStage = app.status === "onsite" || app.status === "onsite_failed";
   const nextRound = Math.max(0, ...appointments.map(item => item.round)) + 1;
-  // a round number can be used once (a cancelled round can be used again)
-  const usedRounds = new Set(appointments.filter(item => item.status !== "cancelled").map(item => item.round));
-  // the rounds are 1 to 3; one that already has an appointment cannot be chosen again
-  const ROUNDS = [1, 2, 3];
-  const defaultRound = [nextRound, ...ROUNDS].find(number => ROUNDS.includes(number) && !usedRounds.has(number)) ?? nextRound;
-  const chosenRound = round ? Number(round) : defaultRound;
+  // the rounds are 1 to 3; each can be used once (a cancelled round can be used again)
+  const usedRounds = roundsUsedBy(appointments);
+  const free = freeRounds(usedRounds);
+  const noRoundLeft = !loading && !open && !free.length;
+  const chosenRound = round ? Number(round) : free.includes(nextRound) ? nextRound : free[0];
 
   // The form follows the appointment: what is saved in it is what the form shows.
   useEffect(() => {
@@ -458,7 +458,14 @@ export default function AdminOnsite({ app }) {
         </p>
       )}
 
-      {!loading && (atOnsiteStage || open) && (
+      {atOnsiteStage && noRoundLeft && (
+        <p role="status" style={{ fontSize: "0.88rem" }}>
+          <b>{ROUNDS_USED_UP}</b> No further visit can be arranged.
+          {app.status === "onsite_failed" && " Use Reject under Decision to close the application."}
+        </p>
+      )}
+
+      {!loading && (open || (atOnsiteStage && !noRoundLeft)) && (
         <>
           <div className="onsite-head">
             <div>
@@ -523,10 +530,10 @@ export default function AdminOnsite({ app }) {
                   value={String(chosenRound)}
                   onChange={event => setRound(event.target.value)}
                 >
-                  {ROUNDS.map(number => (
-                    <option key={number} value={number} disabled={usedRounds.has(number)}>
+                  {ONSITE_ROUNDS.map(number => (
+                    <option key={number} value={number} disabled={usedRounds.includes(number)}>
                       Round {number}
-                      {usedRounds.has(number) ? " (already used)" : ""}
+                      {usedRounds.includes(number) ? " (already used)" : ""}
                     </option>
                   ))}
                 </select>

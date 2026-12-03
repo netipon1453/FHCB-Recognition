@@ -1,4 +1,5 @@
 // หน้าที่ของไฟล์นี้ อ่านข้อมูลแอดมินจาก Supabase และประสานคำสั่งเปลี่ยนสถานะและตรวจเอกสาร
+import { roundsUsedBy } from "./reviewStages.js";
 import { fetchNotes } from "./notes";
 import { OPEN_STATUSES } from "./onsite";
 import { FUNCTIONS_URL, supabase } from "./supabase";
@@ -286,6 +287,7 @@ export async function fetchApplications() {
     certificates: certificatesById[row.id] ?? [],
     appointment: appointmentById[row.id] ?? null,
     inspection: inspectionById[row.id] ?? { rounds: 0, last: null },
+    roundsUsed: roundsUsedBy(appointmentList.filter(item => item.application_id === row.id)),
   }));
 }
 
