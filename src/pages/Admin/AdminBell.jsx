@@ -36,6 +36,7 @@ export default function AdminBell({ apps, onOpen }) {
   const undoTimer = useRef(null);
   const [shared, setShared] = useState(true);
   const [place, setPlace] = useState(null);
+  const [confirming, setConfirming] = useState(false);
   const box = useRef(null);
 
   const loadMarks = useCallback(async () => {
@@ -71,6 +72,7 @@ export default function AdminBell({ apps, onOpen }) {
   const unreadAlerts = alerts.filter(alert => !read.has(alert.id));
   const badge = unreadAlerts.length + waiting.length;
   const shown = tab === "unread" ? unreadAlerts : tab === "all" ? alerts : [];
+  const readIds = alerts.filter(alert => read.has(alert.id)).map(alert => alert.id);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -104,7 +106,12 @@ export default function AdminBell({ apps, onOpen }) {
   const markAll = () => {
     const ids = unreadAlerts.map(alert => alert.id);
     read_(ids);
-    offer(`${ids.length} marked as read`, () => unread_(ids));
+    // The Unread list would be empty now and look as if everything was gone: show them where they still are.
+    setTab("all");
+    offer(`${ids.length} marked as read`, () => {
+      unread_(ids);
+      setTab("unread");
+    });
   };
   const hide = (ids, message) => {
     addTo(setDeleted, ids);
@@ -120,6 +127,7 @@ export default function AdminBell({ apps, onOpen }) {
     const rect = event.currentTarget.getBoundingClientRect();
     setPlace({ top: rect.bottom + 8, left: Math.max(12, Math.min(rect.left, window.innerWidth - 412)) });
     if (!open) loadMarks();
+    setConfirming(false);
     setOpen(!open);
   };
 
@@ -158,7 +166,7 @@ export default function AdminBell({ apps, onOpen }) {
               ["all", "All", 0],
               ["waiting", "Needs action", waiting.length],
             ].map(([key, label, count]) => (
-              <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
+              <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "active" : ""} onClick={() => { setTab(key); setConfirming(false); }}>
                 {label}
                 {count > 0 && <span className="admin-bell-tab-count">{count}</span>}
               </button>
@@ -229,18 +237,31 @@ export default function AdminBell({ apps, onOpen }) {
             <p className="admin-bell-empty">{tab === "unread" ? "You are all caught up." : `Nothing in the last ${SHOW_DAYS} days.`}</p>
           )}
 
-          {tab !== "waiting" && alerts.some(alert => read.has(alert.id)) && (
+          {/* only where the read ones are listed, so nothing is deleted without being seen */}
+          {tab === "all" && readIds.length > 0 && (
             <div className="admin-bell-foot">
-              <button
-                type="button"
-                className="topbar-btn ghost"
-                onClick={() => {
-                  const ids = alerts.filter(alert => read.has(alert.id)).map(alert => alert.id);
-                  hide(ids, `${ids.length} read notification(s) deleted`);
-                }}
-              >
-                Delete all read
-              </button>
+              {confirming ? (
+                <>
+                  <span role="alert">Delete {readIds.length} read notification(s)?</span>
+                  <button type="button" className="topbar-btn ghost" autoFocus onClick={() => setConfirming(false)}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="topbar-btn admin-bell-danger"
+                    onClick={() => {
+                      setConfirming(false);
+                      hide(readIds, `${readIds.length} read notification(s) deleted`);
+                    }}
+                  >
+                    Delete
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="topbar-btn ghost" onClick={() => setConfirming(true)}>
+                  Delete all read
+                </button>
+              )}
             </div>
           )}
           {undo && (

@@ -1657,7 +1657,54 @@ tbody tr:hover td {
 .admin-bell-row:hover .admin-bell-dot, .admin-bell-row:focus-within .admin-bell-dot { visibility: hidden; }
 .admin-bell-actions button { width: 30px; height: 30px; padding: 0; border: 1px solid #cfd6d2; border-radius: 6px; background: #fff; color: #3b4440; font-size: .9rem; line-height: 1; cursor: pointer; }
 .admin-bell-actions button:hover { background: #eef3f0; }
-.admin-bell-foot { display: flex; justify-content: flex-end; padding: 6px 10px; border-top: 1px solid #eef1ef; }
+.owner-tag { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 999px; background: #eef1ef; color: #3b4440; font-size: .74rem; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.owner-tag.mine { background: #e2f1e8; color: #0d4a2e; font-weight: 700; }
+.owner-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px; border-bottom: 1px solid #e3e8e5; background: #fff; font-size: .85rem; }
+.owner-bar label { display: flex; align-items: center; gap: 8px; max-width: 100%; }
+.owner-bar select { max-width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid #cfd6d2; border-radius: 6px; background: #fff; font: inherit; }
+.owner-bar.other { background: #fff8e8; border-bottom-color: #e0b24a; }
+.tbl-filters input[type="email"], .tbl-filters input[aria-label="Search users"] { width: 280px; max-width: 100%; }
+.view-panel .tbl-card + .tbl-card { margin-top: 16px; }
+.user-tabs { display: flex; gap: 4px; padding: 0 24px; border-bottom: 1px solid #e3e8e5; background: #fff; }
+.user-tabs button { padding: 12px 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: #5b6660; font: inherit; font-size: .88rem; cursor: pointer; }
+.user-tabs button.active { color: #0d4a2e; font-weight: 700; border-bottom-color: #0d4a2e; }
+.user-email { min-width: 180px; overflow-wrap: anywhere; }
+.team-name { font-weight: 700; }
+.team-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.team-name-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.team-name-form input { min-width: 0; width: 220px; max-width: 100%; padding: 7px 10px; border: 1px solid #d8e0da; border-radius: 8px; font: inherit; }
+.user-role { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.user-role .team-you { margin: 0; }
+.user-flag { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 999px; background: #fff1d6; color: #7a5600; font-size: .72rem; font-weight: 700; }
+/* on a phone: one short row (person, button), and the filters of a table use the whole width */
+@media (max-width: 600px) {
+  .owner-tag { max-width: 130px; }
+  .owner-bar { gap: 6px; padding: 6px 12px; font-size: .78rem; line-height: 1.4; }
+  .owner-bar label { flex: 1 1 0; min-width: 0; gap: 6px; }
+  .owner-bar select { flex: 1; }
+  .owner-bar-text { display: none; }
+  .tbl-card-header .tbl-filters { flex-direction: column; align-items: stretch; width: 100%; }
+  .tbl-card-header .tbl-filters > * { width: 100%; max-width: 100%; }
+  .tbl-card-header .tbl-filters input[type="email"], .tbl-card-header .tbl-filters input[aria-label="Search users"] { width: 100%; }
+}
+.team-help { margin: 0; padding: 10px 18px; color: #5b6660; font-size: .84rem; }
+.team-message { margin: 0 18px 10px; }
+.team-you { margin-left: 8px; padding: 0 8px; border-radius: 999px; background: #e2f1e8; color: #0d4a2e; font-size: .72rem; font-weight: 700; }
+.team-changes { margin: 0; padding: 6px 18px 14px 34px; font-size: .86rem; line-height: 1.9; overflow-wrap: anywhere; }
+/* the general ".admin-bell-panel li button" rule above is more specific than a single class, so these two say it again */
+.admin-bell-panel li button.admin-bell-item { display: flex; padding: 12px 14px; }
+.admin-bell-panel li .admin-bell-actions button { display: grid; place-items: center; width: 30px; padding: 0; border: 1px solid #cfd6d2; font-size: .9rem; }
+/* with a mouse the buttons appear over the top right corner: keep the first line clear of them */
+@media (hover: hover) { .admin-bell-row .admin-bell-what { padding-right: 68px; } }
+/* a touch screen cannot hover: the buttons of each notification are always there, under its text */
+@media (hover: none) {
+  .admin-bell-row .admin-bell-actions { position: static; display: flex; justify-content: flex-end; padding: 0 14px 10px; }
+  .admin-bell-row:focus-within .admin-bell-dot { visibility: visible; }
+  .admin-bell-panel li .admin-bell-actions button { width: 40px; height: 36px; }
+}
+.admin-bell-foot { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 10px; border-top: 1px solid #eef1ef; }
+.admin-bell-foot span { flex-basis: 100%; font-size: .84rem; }
+.admin-bell-foot .admin-bell-danger { border: 1px solid #b42318; background: #b42318; color: #fff; }
 .admin-bell-undo { position: sticky; bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: #1c2a24; color: #fff; font-size: .84rem; }
 .admin-bell-undo button { border: 0; background: none; color: #8ee0b0; font: inherit; font-weight: 700; cursor: pointer; }
 

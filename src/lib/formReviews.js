@@ -71,6 +71,20 @@ export async function saveFormReview(applicationId, formNo, status, items = []) 
   return !error;
 }
 
+// A form that was sent back to the applicant must not keep an earlier OK: it is marked "Needs fix", so that mark is cleared when
+// the applicant resubmits and the corrected form is checked again. returned: { formNo: items }. Forms already marked "Needs fix"
+// keep their own list. Returns false when a mark could not be saved.
+export async function markReturnedForms(applicationId, returned) {
+  const { reviews, unavailable } = await fetchFormReviews(applicationId);
+  if (unavailable) return false;
+  const saved = await Promise.all(
+    Object.entries(returned)
+      .filter(([no]) => reviews[no]?.status !== "issue")
+      .map(([no, items]) => saveFormReview(applicationId, Number(no), "issue", items)),
+  );
+  return saved.every(Boolean);
+}
+
 // The forms of an application that have no decision yet (neither OK nor Needs fix). An application is decided only once this is empty.
 export const uncheckedForms = reviews =>
   Array.from({ length: FORM_COUNT }, (_, index) => index + 1).filter(no => reviews?.[no]?.status !== "ok" && reviews?.[no]?.status !== "issue");

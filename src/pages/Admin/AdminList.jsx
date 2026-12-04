@@ -1,6 +1,7 @@
 // หน้าที่ของไฟล์นี้ แสดงคิวงานเดียวของใบสมัครทั้งหมด แบ่งตามว่าใครต้องลงมือ แล้วเปิดรายละเอียด
 import { STATUS_LABEL } from "../../lib/adminApi";
 import { onsiteStage } from "../../lib/onsite";
+import { OWNER_FILTERS, byOwner } from "../../lib/team";
 import { BUCKETS, countBuckets, queueRows } from "../../lib/workQueue";
 import { AppTable } from "./AdminParts";
 
@@ -13,11 +14,13 @@ const EMPTY = {
   all: "No applications found",
 };
 
-// filter ({ bucket, status, search }) is kept by Admin, so coming back from an application shows the same list.
-export default function AdminList({ apps, filter, onFilter, onView }) {
-  const counts = countBuckets(apps, onsiteStage);
-  const visible = queueRows(apps, filter, onsiteStage);
-  const filtering = filter.status || filter.search.trim();
+// filter ({ bucket, status, owner, search }) is kept by Admin, so coming back from an application shows the same list.
+export default function AdminList({ apps, filter, onFilter, onView, myId, showOwners }) {
+  const owner = showOwners ? filter.owner : "";
+  const owned = byOwner(apps, owner, myId);
+  const counts = countBuckets(owned, onsiteStage);
+  const visible = queueRows(owned, filter, onsiteStage);
+  const filtering = owner || filter.status || filter.search.trim();
 
   return (
     <div className="view-panel active">
@@ -39,6 +42,15 @@ export default function AdminList({ apps, filter, onFilter, onView }) {
         <div className="tbl-card-header">
           <h3>{BUCKETS.find(bucket => bucket.key === filter.bucket).label}</h3>
           <div className="tbl-filters">
+            {showOwners && (
+              <select aria-label="Looked after by" value={filter.owner} onChange={event => onFilter({ ...filter, owner: event.target.value })}>
+                {OWNER_FILTERS.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            )}
             <select aria-label="Status" value={filter.status} onChange={event => onFilter({ ...filter, status: event.target.value })}>
               <option value="">Every status</option>
               {STATUS_OPTIONS.map(status => (
@@ -50,7 +62,7 @@ export default function AdminList({ apps, filter, onFilter, onView }) {
             <input type="text" placeholder="🔍 Name, reference, country…" value={filter.search} onChange={event => onFilter({ ...filter, search: event.target.value })} />
           </div>
         </div>
-        <AppTable apps={visible} onView={onView} empty={filtering ? "No applications match this filter." : EMPTY[filter.bucket]} />
+        <AppTable apps={visible} onView={onView} showOwners={showOwners} myId={myId} empty={filtering ? "No applications match this filter." : EMPTY[filter.bucket]} />
       </div>
     </div>
   );

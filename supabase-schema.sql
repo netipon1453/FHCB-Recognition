@@ -1773,20 +1773,9 @@ begin
 end;
 $$;
 
--- Administrators (every account listed in public.admins) get an email when a new application or a corrected one arrives.
-create or replace function public._queue_admin_email(app_id uuid, kind_ text, subject_ text, body_ text, link_ text)
-returns void language plpgsql security definer set search_path = public, auth as $$
-begin
-  insert into public.email_outbox (kind, application_id, to_email, subject, body, link_path)
-  select kind_, app_id, u.email, subject_, body_, link_
-    from public.admins a join auth.users u on u.id = a.user_id
-   where u.email is not null;
-end;
-$$;
-
 -- 1. Application status changes. The applicant is told only when something is waiting for them or a result is in (the "under review"
---    step is not mailed, and a request for corrections is mailed with its report, see 2). The administrators are told about new
---    and corrected applications.
+--    step is not mailed, and a request for corrections is mailed with its report, see 2). Administrators get no email: new and
+--    corrected applications show in the bell of the admin pages.
 create or replace function public.email_on_status_change()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare
@@ -1795,29 +1784,19 @@ declare
 begin
   if new.status is not distinct from old.status then return new; end if;
   begin
-    if new.status = 'submitted' then
-      perform public._queue_admin_email(new.id,
-        case when old.status = 'needs_correction' then 'admin_corrected' else 'admin_new' end,
-        case when old.status = 'needs_correction' then 'Corrected application received: ' else 'New application received: ' end || new.application_code,
-        case when old.status = 'needs_correction'
-          then 'The applicant sent the corrections for application ' || new.application_code || '. It is ready to be reviewed again.'
-          else 'Application ' || new.application_code || ' was submitted and paid. It is ready to be reviewed.' end,
-        '/admin/applications/' || new.id);
-    else
-      subj := case new.status
-        when 'onsite_pending' then 'Your application moves to the on-site assessment'
-        when 'onsite_failed' then 'On-site assessment: action required'
-        when 'approved' then 'Your application has been approved'
-        when 'rejected' then 'Decision on your application'
-        else null end;
-      if subj is not null then
-        msg := case new.status
-          when 'onsite_pending' then 'The documents of application ' || new.application_code || ' have passed. The next step is the on-site assessment. Open your dashboard for the details.'
-          when 'onsite_failed' then 'The on-site assessment of application ' || new.application_code || ' needs follow-up. Open your dashboard for the details.'
-          when 'approved' then 'Application ' || new.application_code || ' has been approved. Your certificate is available on your dashboard.'
-          else 'A decision was made on application ' || new.application_code || '. Open your dashboard for the details.' end;
-        perform public._queue_applicant_email(new.id, 'status_' || new.status, subj, msg, '/dashboard');
-      end if;
+    subj := case new.status
+      when 'onsite_pending' then 'Your application moves to the on-site assessment'
+      when 'onsite_failed' then 'On-site assessment: action required'
+      when 'approved' then 'Your application has been approved'
+      when 'rejected' then 'Decision on your application'
+      else null end;
+    if subj is not null then
+      msg := case new.status
+        when 'onsite_pending' then 'The documents of application ' || new.application_code || ' have passed. The next step is the on-site assessment. Open your dashboard for the details.'
+        when 'onsite_failed' then 'The on-site assessment of application ' || new.application_code || ' needs follow-up. Open your dashboard for the details.'
+        when 'approved' then 'Application ' || new.application_code || ' has been approved. Your certificate is available on your dashboard.'
+        else 'A decision was made on application ' || new.application_code || '. Open your dashboard for the details.' end;
+      perform public._queue_applicant_email(new.id, 'status_' || new.status, subj, msg, '/dashboard');
     end if;
   exception when others then
     raise warning 'email_on_status_change: %', sqlerrm;
@@ -2013,8 +1992,7 @@ grant select, update on public.fhcb_applications, public.email_outbox to service
 grant select, insert, update, delete on public.ai_reviews, public.payments to service_role;
 
 -- These internal helpers are called by the notification triggers.
-revoke execute on function public._queue_admin_email(uuid, text, text, text, text)
-  from public, anon, authenticated;
+drop function if exists public._queue_admin_email(uuid, text, text, text, text);
 revoke execute on function public._queue_applicant_email(uuid, text, text, text, text)
   from public, anon, authenticated;
 
@@ -2508,4 +2486,210 @@ revoke all on function public._fhcb_correction_forms(jsonb), public._fhcb_correc
   from public, anon, authenticated;
 grant execute on function public._fhcb_correction_storage_allowed(text,boolean), public.correction_progress(uuid),
   public.resubmit_application(uuid) to authenticated;
+notify pgrst, 'reload schema';
+
+-- Several administrators: add and remove them from the admin pages, keep a record of who did it, and say who looks after
+-- which application. All administrators have the same rights; an assignment warns the others, it does not lock them out.
+
+-- Existing administrators keep an empty "added" date: it is not known.
+alter table public.admins add column if not exists added_at timestamptz;
+alter table public.admins alter column added_at set default now();
+alter table public.admins add column if not exists added_by uuid references auth.users(id) on delete set null;
+
+create table if not exists public.admin_changes (
+  id           bigint generated always as identity primary key,
+  action       text not null check (action in ('added', 'removed')),
+  target_id    uuid not null,
+  target_email text,
+  by_id        uuid,
+  by_email     text,
+  at           timestamptz not null default now()
+);
+alter table public.admin_changes enable row level security;
+-- read only: the rows are written by the two functions below
+drop policy if exists "admins read admin changes" on public.admin_changes;
+create policy "admins read admin changes" on public.admin_changes
+  for select to authenticated using (public.is_admin());
+revoke all on public.admin_changes from anon, authenticated;
+grant select on public.admin_changes to authenticated;
+
+-- The list of administrators with their sign-in address. A function, because the table itself only shows a person their own row
+-- (the sign-in check of the website relies on that).
+create or replace function public.admin_list()
+returns table (user_id uuid, email text, added_at timestamptz, added_by_email text, last_sign_in_at timestamptz)
+language plpgsql security definer set search_path = public stable as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Administrators only' using errcode = '42501';
+  end if;
+  return query
+    select a.user_id, u.email::text, a.added_at, b.email::text, u.last_sign_in_at
+      from public.admins a
+      join auth.users u on u.id = a.user_id
+      left join auth.users b on b.id = a.added_by
+     order by u.email;
+end;
+$$;
+
+-- Gives an existing account the administrator rights. The person registers and chooses the password; nobody else sees it.
+create or replace function public.admin_add(p_email text)
+returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  target record;
+begin
+  lock table public.admins in share row exclusive mode;
+  if not public.is_admin() then
+    raise exception 'Administrators only' using errcode = '42501';
+  end if;
+  select u.id, u.email::text as email, u.email_confirmed_at into target
+    from auth.users u where lower(u.email) = lower(trim(p_email)) limit 1;
+  if target.id is null then return 'not_found'; end if;
+  if exists (select 1 from public.admins a where a.user_id = target.id) then return 'already'; end if;
+  -- an address nobody has proved to own gets no rights
+  if target.email_confirmed_at is null then return 'unconfirmed'; end if;
+  -- an applicant must not end up deciding on their own application
+  if exists (select 1 from public.fhcb_applications f where f.user_id = target.id) then return 'has_applications'; end if;
+  insert into public.admins (user_id, added_by) values (target.id, auth.uid());
+  insert into public.admin_changes (action, target_id, target_email, by_id, by_email)
+    values ('added', target.id, target.email, auth.uid(), (select u.email from auth.users u where u.id = auth.uid()));
+  return 'added';
+end;
+$$;
+
+-- Takes the administrator rights away; the account itself stays. Nobody removes themselves, so one administrator always remains.
+-- The lock makes two administrators who remove each other at the same moment take turns: the second one is no longer allowed.
+create or replace function public.admin_remove(p_user uuid)
+returns text
+language plpgsql security definer set search_path = public as $$
+begin
+  lock table public.admins in share row exclusive mode;
+  if not public.is_admin() then
+    raise exception 'Administrators only' using errcode = '42501';
+  end if;
+  if p_user = auth.uid() then return 'self'; end if;
+  delete from public.admins where user_id = p_user;
+  if not found then return 'not_found'; end if;
+  insert into public.admin_changes (action, target_id, target_email, by_id, by_email)
+    values ('removed', p_user, (select u.email from auth.users u where u.id = p_user), auth.uid(),
+            (select u.email from auth.users u where u.id = auth.uid()));
+  return 'removed';
+end;
+$$;
+
+revoke all on function public.admin_list(), public.admin_add(text), public.admin_remove(uuid) from public, anon;
+grant execute on function public.admin_list(), public.admin_add(text), public.admin_remove(uuid) to authenticated;
+
+-- Who looks after an application. Kept in its own table so that applicants can neither read nor change it.
+create table if not exists public.application_assignments (
+  application_id uuid primary key references public.fhcb_applications(id) on delete cascade,
+  admin_id       uuid not null references public.admins(user_id) on delete cascade,
+  assigned_by    uuid,
+  assigned_at    timestamptz not null default now()
+);
+alter table public.application_assignments enable row level security;
+drop policy if exists "admins manage assignments" on public.application_assignments;
+create policy "admins manage assignments" on public.application_assignments
+  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+revoke all on public.application_assignments from anon, authenticated;
+grant select, insert, update, delete on public.application_assignments to authenticated;
+
+create or replace function public.stamp_assignment()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  new.assigned_by := auth.uid();
+  new.assigned_at := now();
+  return new;
+end;
+$$;
+drop trigger if exists stamp_assignment on public.application_assignments;
+create trigger stamp_assignment before insert or update on public.application_assignments
+  for each row execute function public.stamp_assignment();
+
+notify pgrst, 'reload schema';
+
+-- The accounts of the website, for the Users page of the administrators. Read only: nothing here changes an account,
+-- and no password or token leaves the database.
+create or replace function public.user_list()
+returns table (
+  user_id uuid,
+  email text,
+  org_name text,
+  created_at timestamptz,
+  email_confirmed_at timestamptz,
+  last_sign_in_at timestamptz,
+  is_admin boolean,
+  applications jsonb
+)
+language plpgsql security definer set search_path = public stable as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Administrators only' using errcode = '42501';
+  end if;
+  return query
+    select u.id,
+           u.email::text,
+           nullif(trim(u.raw_user_meta_data ->> 'org_name'), ''),
+           u.created_at,
+           u.email_confirmed_at,
+           u.last_sign_in_at,
+           exists (select 1 from public.admins a where a.user_id = u.id),
+           coalesce(
+             (select jsonb_agg(jsonb_build_object('id', f.id, 'code', f.application_code, 'status', f.status) order by f.application_code)
+                from public.fhcb_applications f where f.user_id = u.id),
+             '[]'::jsonb)
+      from auth.users u
+     order by u.created_at desc;
+end;
+$$;
+
+revoke all on function public.user_list() from public, anon;
+grant execute on function public.user_list() to authenticated;
+
+notify pgrst, 'reload schema';
+
+-- A name for each administrator, so that the pages can say who looks after an application without showing only an address.
+-- Optional: an administrator without a name is shown by the address, as before.
+alter table public.admins add column if not exists display_name text;
+alter table public.admins drop constraint if exists admins_display_name_short;
+alter table public.admins add constraint admins_display_name_short check (char_length(display_name) <= 80);
+
+-- The list now carries the name. The columns of a function cannot be changed in place, so it is made again.
+drop function if exists public.admin_list();
+create function public.admin_list()
+returns table (user_id uuid, email text, added_at timestamptz, added_by_email text, last_sign_in_at timestamptz, display_name text)
+language plpgsql security definer set search_path = public stable as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Administrators only' using errcode = '42501';
+  end if;
+  return query
+    select a.user_id, u.email::text, a.added_at, b.email::text, u.last_sign_in_at, a.display_name
+      from public.admins a
+      join auth.users u on u.id = a.user_id
+      left join auth.users b on b.id = a.added_by
+     order by lower(coalesce(a.display_name, u.email::text));
+end;
+$$;
+
+-- Any administrator may name any administrator (all have the same rights). An empty name removes it.
+create or replace function public.admin_set_name(p_user uuid, p_name text)
+returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  cleaned text := nullif(trim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')), '');
+begin
+  if not public.is_admin() then
+    raise exception 'Administrators only' using errcode = '42501';
+  end if;
+  if char_length(cleaned) > 80 then return 'too_long'; end if;
+  update public.admins a set display_name = cleaned where a.user_id = p_user;
+  if not found then return 'not_found'; end if;
+  return 'saved';
+end;
+$$;
+
+revoke all on function public.admin_list(), public.admin_set_name(uuid, text) from public, anon;
+grant execute on function public.admin_list(), public.admin_set_name(uuid, text) to authenticated;
+
 notify pgrst, 'reload schema';

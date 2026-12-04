@@ -37,6 +37,22 @@ export const roundsUsedBy = appointments => appointments.filter(item => item.sta
 export const freeRounds = used => ONSITE_ROUNDS.filter(round => !used.includes(round));
 export const ROUNDS_USED_UP = "All 3 on-site assessment rounds have been used.";
 
+// The forms a correction request sends back, each with what was asked for in it: { 3: [{ key, label, reason }] }.
+// A document counts for the form it belongs to; a full revision sends back all six. formOfField: field -> "form3" (or null).
+export function returnedForms({ docs = [], forms = [], full = false } = {}, formOfField) {
+  const returned = {};
+  const add = (formKey, item) => {
+    const no = Number(/^form([1-6])$/.exec(formKey ?? "")?.[1]);
+    if (no) (returned[no] ??= []).push(item);
+  };
+  forms.forEach(item => add(item.form, { key: "general", label: "", reason: item.text }));
+  docs.forEach(item => add(formOfField(item.field), { key: `returned:${item.field}`, label: item.label, reason: item.text }));
+  if (full) {
+    for (let no = 1; no <= 6; no++) returned[no] ??= [{ key: "general", label: "", reason: "Returned for a full revision." }];
+  }
+  return returned;
+}
+
 // The decisions offered for an application. A locked one stays visible and says why. This only guards the screen:
 // changeStatus (Admin.jsx) and the database check the same rules again when a button is used.
 // reviewsState: "loading", "ready" or "unavailable". unchecked: the numbers of the forms not yet marked.
