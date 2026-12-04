@@ -1663,8 +1663,18 @@ tbody tr:hover td {
 .owner-bar label { display: flex; align-items: center; gap: 8px; max-width: 100%; }
 .owner-bar select { max-width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid #cfd6d2; border-radius: 6px; background: #fff; font: inherit; }
 .owner-bar.other { background: #fff8e8; border-bottom-color: #e0b24a; }
-.tbl-filters input[type="email"] { width: 280px; max-width: 100%; }
+.tbl-filters input[type="email"], .tbl-filters input[aria-label="Search users"] { width: 280px; max-width: 100%; }
 .view-panel .tbl-card + .tbl-card { margin-top: 16px; }
+.user-tabs { display: flex; gap: 4px; padding: 0 24px; border-bottom: 1px solid #e3e8e5; background: #fff; }
+.user-tabs button { padding: 12px 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: #5b6660; font: inherit; font-size: .88rem; cursor: pointer; }
+.user-tabs button.active { color: #0d4a2e; font-weight: 700; border-bottom-color: #0d4a2e; }
+.user-email { min-width: 180px; overflow-wrap: anywhere; }
+.user-flag { display: inline-block; margin-top: 3px; padding: 1px 8px; border-radius: 999px; background: #fff1d6; color: #7a5600; font-size: .72rem; font-weight: 700; }
+.user-apps { margin: 0; padding: 0; list-style: none; }
+.user-apps li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.user-apps li > button, .user-apps li > span { white-space: nowrap; }
+.user-apps small { color: #6b7570; }
+.user-app-link { padding: 0; border: 0; background: none; color: #0b6b3a; font: inherit; text-decoration: underline; cursor: pointer; }
 /* on a phone: one short row (person, button), and the filters of a table use the whole width */
 @media (max-width: 600px) {
   .owner-tag { max-width: 130px; }

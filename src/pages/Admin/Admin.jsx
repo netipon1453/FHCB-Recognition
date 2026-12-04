@@ -37,7 +37,7 @@ import AdminAssessors from "./AdminAssessors";
 import AdminActivity from "./AdminActivity";
 import AdminSignature from "./AdminSignature";
 import AdminData from "./AdminData";
-import AdminTeam from "./AdminTeam";
+import AdminUsers from "./AdminUsers";
 import { useTeam } from "./useTeam";
 import { fetchOwner } from "../../lib/admins";
 import { isSomeoneElses, withOwners } from "../../lib/team";
@@ -55,7 +55,7 @@ const VIEW_TITLES = {
   activity: "Activity log",
   reports: "Reports & Analytics",
   signature: "Signatories",
-  team: "Administrators",
+  users: "Users",
   reset: "Data management",
 };
 
@@ -63,7 +63,7 @@ const VIEW_NOTES = {
   assessors: "The people who go on on-site visits",
   activity: "What has happened in the system",
   signature: "The people who sign your documents",
-  team: "The people who can use these pages",
+  users: "Who has an account, and who can use these pages",
   reset: "Back up, restore or permanently delete data",
 };
 
@@ -82,7 +82,7 @@ const NAV_GROUPS = [
       { view: "activity", icon: "🕘", text: "Activity log" },
       { view: "reports", icon: "📈", text: "Reports & Analytics" },
       { view: "signature", icon: "✍️", text: "Signatories" },
-      { view: "team", icon: "👥", text: "Administrators" },
+      { view: "users", icon: "👥", text: "Users" },
       { view: "reset", icon: "💾", text: "Data management", className: "" },
     ],
   },
@@ -474,7 +474,7 @@ export default function Admin() {
               {view === "queue" && (
                 <AdminList apps={owned} filter={queueFilter} onFilter={setQueueFilter} onView={openApplication} myId={myId} showOwners={!team.unavailable && !team.loading} />
               )}
-              {view === "team" && <AdminTeam team={team} myId={myId} apps={owned} />}
+              {view === "users" && <AdminUsers team={team} myId={myId} apps={owned} onOpen={id => navigate(`/admin/applications/${id}`)} />}
               {view === "assessors" && (
                 <div className="view-panel active">
                   <AdminAssessors />

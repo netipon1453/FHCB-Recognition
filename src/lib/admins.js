@@ -13,6 +13,15 @@ export async function listAdmins() {
   return { admins: data, unavailable: false };
 }
 
+export async function listUsers() {
+  const { data, error } = await supabase.rpc("user_list");
+  if (error) {
+    console.warn("User list unavailable:", error.message);
+    return { users: [], unavailable: true };
+  }
+  return { users: data, unavailable: false };
+}
+
 export async function listAdminChanges() {
   const { data, error } = await supabase.from("admin_changes").select("id, action, target_email, by_email, at").order("at", { ascending: false }).limit(30);
   if (error) console.warn("Administrator history unavailable:", error.message);
