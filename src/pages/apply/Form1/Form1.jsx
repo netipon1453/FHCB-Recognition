@@ -134,6 +134,8 @@ export default function Form1() {
   const [savedAt, setSavedAt] = useState("");
 
   const loadFailed = useRef(false);
+  // A returned application was already paid for, so there is no way on to payment from it.
+  const [returned, setReturned] = useState(false);
   // A returned application that was paid through the Europe-wide shortcut has no Form 6, so Form 1 must keep naming its scopes.
   const [returnedWithoutForm6, setReturnedWithoutForm6] = useState(false);
   const savedLogo = savedUploads.find(upload => upload.field === LOGO_FIELD);
@@ -157,6 +159,7 @@ export default function Form1() {
       const { data } = result;
       if (cancelled || !data?.form1) return;
       setValues(fromSaved(data.form1));
+      setReturned(data.status === "needs_correction");
       setReturnedWithoutForm6(data.status === "needs_correction" && !data.form6?.scopeOfActivities?.length);
       const uploads = data.form1.uploads || [];
       setSavedUploads(uploads);
@@ -531,7 +534,11 @@ export default function Form1() {
                   <CheckGroup
                     id="europe-scope"
                     label="Scope of halal certification activities"
-                    hint="Needed to pay from here. US$ 1,500 for the first scope, US$ 200 for each further one. They are printed on the certificate."
+                    hint={
+                      returned
+                        ? "They are printed on the certificate."
+                        : "Needed to pay from here. US$ 1,500 for the first scope, US$ 200 for each further one. They are printed on the certificate."
+                    }
                     options={SCOPE_OPTIONS}
                     selected={values.europeScopes}
                     onChange={list => {
@@ -543,14 +550,16 @@ export default function Form1() {
                   {values.europeScopes.includes("Others") && (
                     <TextField id="europe-other-scope" label="Other scope" full value={values.europeOtherScope} onChange={set("europeOtherScope")} />
                   )}
-                  <button
-                    type="button"
-                    className="fk-btn fk-btn-primary fk-btn-wide"
-                    disabled={saving}
-                    onClick={goToEuropePayment}
-                  >
-                    View Payment Summary &amp; Continue
-                  </button>
+                  {!returned && (
+                    <button
+                      type="button"
+                      className="fk-btn fk-btn-primary fk-btn-wide"
+                      disabled={saving}
+                      onClick={goToEuropePayment}
+                    >
+                      View Payment Summary &amp; Continue
+                    </button>
+                  )}
                 </div>
               )}
             </div>

@@ -19,10 +19,11 @@ import { downloadApplicationsCsv } from "../../lib/adminCsv";
 import { aiBatchCandidates } from "../../lib/aiBatch";
 import { AiBatchStatus, AiQueueDialog, useAiQueue } from "./AiQueue";
 import { aiPassed } from "../../lib/aiFindings";
-import { fetchFormReviews, uncheckedForms } from "../../lib/formReviews";
+import { fetchFormReviews, markReturnedForms, uncheckedForms } from "../../lib/formReviews";
+import { formKeyForField } from "../../lib/corrections";
 import { addNote } from "../../lib/notes";
 import { createAppointment, fetchAppointments, isUnsentDraft, onsiteStage, openAppointment } from "../../lib/onsite";
-import { ROUNDS_USED_UP, freeRounds, roundsUsedBy } from "../../lib/reviewStages";
+import { ROUNDS_USED_UP, freeRounds, returnedForms, roundsUsedBy } from "../../lib/reviewStages";
 import { returnTextFor, sendCorrectionReport } from "../../lib/reports";
 import { fetchDefaultSignature, signatureSnapshot } from "../../lib/signatures";
 import { countBuckets } from "../../lib/workQueue";
@@ -36,6 +37,10 @@ import AdminAssessors from "./AdminAssessors";
 import AdminActivity from "./AdminActivity";
 import AdminSignature from "./AdminSignature";
 import AdminData from "./AdminData";
+import AdminTeam from "./AdminTeam";
+import { useTeam } from "./useTeam";
+import { fetchOwner } from "../../lib/admins";
+import { isSomeoneElses, withOwners } from "../../lib/team";
 import { applicationScopes } from "../../lib/scopes";
 import "./AdminBase.css";
 import "./Admin.css";
@@ -50,6 +55,7 @@ const VIEW_TITLES = {
   activity: "Activity log",
   reports: "Reports & Analytics",
   signature: "Signatories",
+  team: "Administrators",
   reset: "Data management",
 };
 
@@ -57,6 +63,7 @@ const VIEW_NOTES = {
   assessors: "The people who go on on-site visits",
   activity: "What has happened in the system",
   signature: "The people who sign your documents",
+  team: "The people who can use these pages",
   reset: "Back up, restore or permanently delete data",
 };
 
@@ -75,6 +82,7 @@ const NAV_GROUPS = [
       { view: "activity", icon: "🕘", text: "Activity log" },
       { view: "reports", icon: "📈", text: "Reports & Analytics" },
       { view: "signature", icon: "✍️", text: "Signatories" },
+      { view: "team", icon: "👥", text: "Administrators" },
       { view: "reset", icon: "💾", text: "Data management", className: "" },
     ],
   },
@@ -144,13 +152,16 @@ export default function Admin() {
   const { toasts, toast } = useToasts();
   const { apps, loaded, updatedAt, load, patchApp } = useApplications(toast);
   const [view, setView] = useState("dashboard");
-  const [queueFilter, setQueueFilter] = useState({ bucket: "action", status: "", search: "" });
+  const [queueFilter, setQueueFilter] = useState({ bucket: "action", status: "", owner: "", search: "" });
   const { batch: aiBatch, run: runQueue, checkNext, stopAfterCurrent } = useAiQueue();
   const [planningAi, setPlanningAi] = useState(false);
   const [emailFailures, setEmailFailures] = useState(null);
   const navigate = useNavigate();
   const { session } = useAuth();
   const email = session?.user.email ?? "";
+  const myId = session?.user.id ?? null;
+  const team = useTeam(apps);
+  const owned = withOwners(apps, team.assignments, team.admins);
   const openedId = useMatch("/admin/applications/:id")?.params.id;
   // On narrow screens the sidebar is a drawer opened by the Menu button (see Admin.css).
   const [menuOpen, setMenuOpen] = useState(false);
@@ -185,7 +196,7 @@ export default function Admin() {
     toast(message ?? `${queued} email(s) queued for sending`, message ? "info" : "success");
   }
 
-  const opened = apps.find(app => app.id === openedId) ?? null;
+  const opened = owned.find(app => app.id === openedId) ?? null;
   const goTo = target => {
     setView(target);
     navigate("/admin");
@@ -243,6 +254,17 @@ export default function Admin() {
         return false;
       }
     }
+    // Someone else looks after this application: anyone may still decide, but only after being told. Read now, not from the screen.
+    const owner = team.unavailable ? null : await fetchOwner(app.id);
+    if (isSomeoneElses(owner, myId)) {
+      const name = team.admins.find(admin => admin.user_id === owner)?.email ?? "another administrator";
+      const agreed = await confirmAction({
+        title: "Assigned to someone else",
+        text: `${app.ref} is looked after by ${name}. Do you want to record a decision anyway?`,
+        confirmText: "Continue",
+      });
+      if (!agreed) return false;
+    }
     const decision = await askForDecision(app, status);
     if (!decision.confirmed) return false;
 
@@ -284,6 +306,13 @@ export default function Admin() {
       return false;
     }
     toast(decision.correction ? "Correction report sent to the applicant" : `${app.ref} — ${STATUS_LABEL[status]}`, "success");
+
+    // What was sent back has to be checked again when it returns, even where it had been marked OK.
+    if (decision.correction) {
+      const stored = Object.fromEntries(Object.entries(app.data).map(([key, form]) => [key.replace("f", "form"), form]));
+      const marked = await markReturnedForms(app.id, returnedForms(decision.correction, field => formKeyForField(field, stored)));
+      if (!marked) toast("Sent, but the returned forms could not be marked. Check them again when the applicant resubmits.", "info");
+    }
 
     if (decision.internal) {
       const saved = await addNote(app.id, decision.internal, { toStatus: UI_TO_DB_STATUS[status], label: STATUS_LABEL[status] });
@@ -386,6 +415,8 @@ export default function Admin() {
                 bell={<AdminBell apps={apps} onOpen={id => navigate(`/admin/applications/${id}`)} />}
                 onStatus={changeStatus}
                 onChanged={() => load().catch(error => console.error(error))}
+                team={team}
+                myId={myId}
               />
             ) : (
               <div className="view-panel active">
@@ -440,7 +471,10 @@ export default function Admin() {
                   <AdminDashboard apps={apps} onView={openApplication} onOpenQueue={() => goTo("queue")} />
                 </>
               )}
-              {view === "queue" && <AdminList apps={apps} filter={queueFilter} onFilter={setQueueFilter} onView={openApplication} />}
+              {view === "queue" && (
+                <AdminList apps={owned} filter={queueFilter} onFilter={setQueueFilter} onView={openApplication} myId={myId} showOwners={!team.unavailable && !team.loading} />
+              )}
+              {view === "team" && <AdminTeam team={team} myId={myId} apps={owned} />}
               {view === "assessors" && (
                 <div className="view-panel active">
                   <AdminAssessors />

@@ -21,6 +21,7 @@ import DocViewer, { DocPreviewContext } from "./DocViewer";
 import { fieldLabel, formOf } from "./AdminDetailTabs";
 import AdminNotes from "./AdminNotes";
 import AdminOnsite from "./AdminOnsite";
+import OwnerBar from "./OwnerBar";
 import { Badge } from "./AdminParts";
 import { FORM_TITLES } from "../../lib/reports";
 import { DecisionPanel, StageStepper } from "./ReviewPanels";
@@ -291,7 +292,7 @@ function FormsWorkspace({ app, aiReview, reviews, changeReview, okCount, flagged
   );
 }
 
-export default function AdminApplication({ app, onBack, onStatus, onChanged, bell, aiChecking, aiBatchRunning, aiResult, onResumeAi }) {
+export default function AdminApplication({ app, onBack, onStatus, onChanged, bell, aiChecking, aiBatchRunning, aiResult, onResumeAi, team, myId }) {
   // The latest AI check of this application: read when the page opens, and kept up to date by the AI panel while it is on screen.
   const [aiReview, setAiReview] = useState(null);
   useEffect(() => {
@@ -332,6 +333,8 @@ export default function AdminApplication({ app, onBack, onStatus, onChanged, bel
     setSection(null);
   }, [tab, section]);
 
+  // Read again whenever the application is reloaded, not only when its status changes: the status on screen changes before the
+  // database has cleared or added marks (reopening, returning for correction), so a read made at that moment is out of date.
   useEffect(() => {
     let cancelled = false;
     fetchFormReviews(app.id).then(({ reviews: loaded, unavailable }) => {
@@ -342,7 +345,7 @@ export default function AdminApplication({ app, onBack, onStatus, onChanged, bel
     return () => {
       cancelled = true;
     };
-  }, [app.id, app.status]);
+  }, [app]);
 
   // The decision is saved for everyone; the screen follows at once and goes back to what is stored if saving fails.
   async function changeReview(formNo, { status, items = [] }) {
@@ -377,6 +380,8 @@ export default function AdminApplication({ app, onBack, onStatus, onChanged, bel
       </div>
 
       <StageStepper app={app} />
+
+      {team && !team.unavailable && !team.loading && <OwnerBar app={app} team={team} myId={myId} />}
 
       <div className="detail-tabs">
         {visibleTabs.map(item => (
