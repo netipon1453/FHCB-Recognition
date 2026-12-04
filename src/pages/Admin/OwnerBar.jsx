@@ -1,7 +1,7 @@
 // หน้าที่ของไฟล์นี้ แสดงและเปลี่ยนผู้รับผิดชอบใบสมัคร พร้อมเตือนเมื่อเป็นงานของคนอื่น
 import { useState } from "react";
 import { assignApplication } from "../../lib/admins";
-import { isSomeoneElses } from "../../lib/team";
+import { adminLabel, isSomeoneElses } from "../../lib/team";
 
 export default function OwnerBar({ app, team, myId }) {
   const [busy, setBusy] = useState(false);
@@ -25,7 +25,7 @@ export default function OwnerBar({ app, team, myId }) {
           <option value="">Nobody yet</option>
           {team.admins.map(admin => (
             <option key={admin.user_id} value={admin.user_id}>
-              {admin.email}
+              {adminLabel(admin)}
               {admin.user_id === myId ? " (you)" : ""}
             </option>
           ))}

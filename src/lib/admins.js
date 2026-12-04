@@ -35,6 +35,7 @@ async function call(name, args) {
 }
 
 export const addAdmin = email => call("admin_add", { p_email: email });
+export const setAdminName = (userId, name) => call("admin_set_name", { p_user: userId, p_name: name });
 export const removeAdmin = userId => call("admin_remove", { p_user: userId });
 
 export async function fetchAssignments() {

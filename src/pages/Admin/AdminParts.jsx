@@ -133,7 +133,7 @@ export function AppTable({ apps, onView, empty = "No applications found", showOw
                   </div>
                   <div className="queue-sub">{[app.ref, app.type, app.contact].filter(Boolean).join(" · ")}</div>
                   {showOwners && app.ownerId && (
-                    <div className={`owner-tag${app.ownerId === myId ? " mine" : ""}`} title={app.ownerEmail}>👤 {app.ownerId === myId ? "You" : app.ownerEmail}</div>
+                    <div className={`owner-tag${app.ownerId === myId ? " mine" : ""}`} title={app.ownerEmail}>👤 {app.ownerId === myId ? "You" : app.ownerName}</div>
                   )}
                 </td>
                 <td>

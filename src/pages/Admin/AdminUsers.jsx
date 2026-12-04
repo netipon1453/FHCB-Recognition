@@ -1,9 +1,8 @@
-// หน้าที่ของไฟล์นี้ แสดงรายชื่อผู้ใช้ทั้งหมดแบบดูอย่างเดียว และรวมแท็บจัดการแอดมินไว้ในหน้าเดียว
+// หน้าที่ของไฟล์นี้ แสดงรายชื่อผู้ใช้ทั้งหมด (บัญชีผู้สมัครดูอย่างเดียว) เพิ่มและถอนสิทธิ์แอดมิน และรวมแท็บจัดการแอดมินไว้ในหน้าเดียว
 import { useCallback, useEffect, useState } from "react";
-import { addAdmin, listUsers } from "../../lib/admins";
-import { statusName } from "../../lib/adminApi";
+import { addAdmin, listUsers, removeAdmin } from "../../lib/admins";
 import { confirmAction } from "../../lib/notify";
-import { ADD_RESULT } from "../../lib/team";
+import { ADD_RESULT, REMOVE_RESULT, removalWarning } from "../../lib/team";
 import { USER_FILTERS, adminBlocker, countUsers, filterUsers } from "../../lib/users";
 import AdminTeam from "./AdminTeam";
 
@@ -13,27 +12,7 @@ const PAGE_LIMIT = 1000;
 const day = value => (value ? new Date(value).toLocaleDateString("en-GB") : "—");
 const moment = value => (value ? new Date(value).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "Never");
 
-function UserApplications({ list, openable, onOpen }) {
-  if (!list.length) return <span className="queue-sub">None</span>;
-  return (
-    <ul className="user-apps">
-      {list.map(app => (
-        <li key={app.id}>
-          {openable.has(app.id) ? (
-            <button type="button" className="user-app-link" onClick={() => onOpen(app.id)}>
-              {app.code}
-            </button>
-          ) : (
-            <span>{app.code ?? "Draft"}</span>
-          )}
-          <small>{statusName(app.status)}</small>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function UserList({ team, apps, onOpen }) {
+function UserList({ team, myId, apps }) {
   const [state, setState] = useState({ users: [], loading: true, unavailable: false });
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -48,6 +27,12 @@ function UserList({ team, apps, onOpen }) {
     load();
   }, [load]);
 
+  async function finish(result, texts, good) {
+    setMessage({ ok: result === good, text: texts[result] ?? "It could not be saved. Try again." });
+    await Promise.all([load(), team.reload()]);
+    setBusy(false);
+  }
+
   async function makeAdmin(user) {
     const agreed = await confirmAction({
       title: "Make this account an administrator?",
@@ -56,10 +41,19 @@ function UserList({ team, apps, onOpen }) {
     });
     if (!agreed) return;
     setBusy(true);
-    const result = await addAdmin(user.email);
-    setMessage({ ok: result === "added", text: ADD_RESULT[result] ?? "It could not be saved. Try again." });
-    await Promise.all([load(), team.reload()]);
-    setBusy(false);
+    await finish(await addAdmin(user.email), ADD_RESULT, "added");
+  }
+
+  async function dropAdmin(user) {
+    const agreed = await confirmAction({
+      title: "Remove administrator rights?",
+      text: removalWarning(user.email, apps.filter(app => app.ownerId === user.user_id).length),
+      confirmText: "Remove",
+      danger: true,
+    });
+    if (!agreed) return;
+    setBusy(true);
+    await finish(await removeAdmin(user.user_id), REMOVE_RESULT, "removed");
   }
 
   if (state.loading) return <p>Loading…</p>;
@@ -73,8 +67,8 @@ function UserList({ team, apps, onOpen }) {
   }
 
   const counts = countUsers(state.users);
-  const visible = filterUsers(state.users, filter, search);
-  const openable = new Set(apps.map(app => app.id));
+  const names = new Map(team.admins.map(admin => [admin.user_id, admin.display_name]));
+  const visible = filterUsers(state.users.map(user => ({ ...user, display_name: names.get(user.user_id) })), filter, search);
 
   return (
     <>
@@ -97,7 +91,7 @@ function UserList({ team, apps, onOpen }) {
         <div className="tbl-card-header">
           <h3>Users ({visible.length})</h3>
           <div className="tbl-filters">
-            <input type="text" placeholder="🔍 Email, organisation, reference…" aria-label="Search users" value={search} onChange={event => setSearch(event.target.value)} />
+            <input type="text" placeholder="🔍 Name, email, organisation, reference…" aria-label="Search users" value={search} onChange={event => setSearch(event.target.value)} />
           </div>
         </div>
         <div className="tbl-wrap">
@@ -107,14 +101,13 @@ function UserList({ team, apps, onOpen }) {
                 <th>Account</th>
                 <th>Registered</th>
                 <th>Last sign-in</th>
-                <th>Applications</th>
                 <th>Role</th>
               </tr>
             </thead>
             <tbody>
               {visible.length === 0 ? (
                 <tr>
-                  <td colSpan="5">
+                  <td colSpan="4">
                     <div className="tbl-no-data">No user matches.</div>
                   </td>
                 </tr>
@@ -124,6 +117,7 @@ function UserList({ team, apps, onOpen }) {
                   return (
                     <tr key={user.user_id}>
                       <td>
+                        {user.display_name && <div className="team-name">{user.display_name}</div>}
                         <div className="user-email">{user.email}</div>
                         {user.org_name && <div className="queue-sub">{user.org_name}</div>}
                         {!user.email_confirmed_at && <span className="user-flag">Email not confirmed</span>}
@@ -131,11 +125,17 @@ function UserList({ team, apps, onOpen }) {
                       <td>{day(user.created_at)}</td>
                       <td>{moment(user.last_sign_in_at)}</td>
                       <td>
-                        <UserApplications list={user.applications ?? []} openable={openable} onOpen={onOpen} />
-                      </td>
-                      <td>
                         {user.is_admin ? (
-                          <span className="team-you">Administrator</span>
+                          <div className="user-role">
+                            <span className="team-you">Administrator</span>
+                            {user.user_id === myId ? (
+                              <span className="queue-sub">You</span>
+                            ) : (
+                              <button type="button" className="topbar-btn ghost" disabled={busy} onClick={() => dropAdmin(user)}>
+                                Remove administrator
+                              </button>
+                            )}
+                          </div>
                         ) : (
                           <>
                             <div>Applicant</div>
@@ -161,7 +161,7 @@ function UserList({ team, apps, onOpen }) {
   );
 }
 
-export default function AdminUsers({ team, myId, apps, onOpen }) {
+export default function AdminUsers({ team, myId, apps }) {
   const [tab, setTab] = useState("users");
   return (
     <>
@@ -177,7 +177,7 @@ export default function AdminUsers({ team, myId, apps, onOpen }) {
       </div>
       {tab === "users" ? (
         <div className="view-panel active">
-          <UserList team={team} apps={apps} onOpen={onOpen} />
+          <UserList team={team} myId={myId} apps={apps} />
         </div>
       ) : (
         <AdminTeam team={team} myId={myId} apps={apps} />

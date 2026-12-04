@@ -40,7 +40,7 @@ import AdminData from "./AdminData";
 import AdminUsers from "./AdminUsers";
 import { useTeam } from "./useTeam";
 import { fetchOwner } from "../../lib/admins";
-import { isSomeoneElses, withOwners } from "../../lib/team";
+import { adminLabel, isSomeoneElses, withOwners } from "../../lib/team";
 import { applicationScopes } from "../../lib/scopes";
 import "./AdminBase.css";
 import "./Admin.css";
@@ -162,6 +162,7 @@ export default function Admin() {
   const myId = session?.user.id ?? null;
   const team = useTeam(apps);
   const owned = withOwners(apps, team.assignments, team.admins);
+  const myName = adminLabel(team.admins.find(admin => admin.user_id === myId)) || email;
   const openedId = useMatch("/admin/applications/:id")?.params.id;
   // On narrow screens the sidebar is a drawer opened by the Menu button (see Admin.css).
   const [menuOpen, setMenuOpen] = useState(false);
@@ -257,7 +258,7 @@ export default function Admin() {
     // Someone else looks after this application: anyone may still decide, but only after being told. Read now, not from the screen.
     const owner = team.unavailable ? null : await fetchOwner(app.id);
     if (isSomeoneElses(owner, myId)) {
-      const name = team.admins.find(admin => admin.user_id === owner)?.email ?? "another administrator";
+      const name = adminLabel(team.admins.find(admin => admin.user_id === owner)) || "another administrator";
       const agreed = await confirmAction({
         title: "Assigned to someone else",
         text: `${app.ref} is looked after by ${name}. Do you want to record a decision anyway?`,
@@ -383,9 +384,9 @@ export default function Admin() {
 
           <div className="sidebar-user">
             <div className="sidebar-account" title={email}>
-              <span className="sidebar-avatar">{email.slice(0, 2).toUpperCase()}</span>
+              <span className="sidebar-avatar">{myName.slice(0, 2).toUpperCase()}</span>
               <span className="sidebar-meta">
-                <span className="sidebar-email">{email}</span>
+                <span className="sidebar-email">{myName}</span>
                 <span className="sidebar-role">Administrator</span>
               </span>
             </div>
@@ -474,7 +475,7 @@ export default function Admin() {
               {view === "queue" && (
                 <AdminList apps={owned} filter={queueFilter} onFilter={setQueueFilter} onView={openApplication} myId={myId} showOwners={!team.unavailable && !team.loading} />
               )}
-              {view === "users" && <AdminUsers team={team} myId={myId} apps={owned} onOpen={id => navigate(`/admin/applications/${id}`)} />}
+              {view === "users" && <AdminUsers team={team} myId={myId} apps={owned} />}
               {view === "assessors" && (
                 <div className="view-panel active">
                   <AdminAssessors />

@@ -18,7 +18,7 @@ export function filterUsers(users, filter, search = "") {
   return users.filter(
     user =>
       (KEEP[filter] ?? KEEP.all)(user) &&
-      (!text || [user.email, user.org_name, ...(user.applications ?? []).map(app => app.code)].some(value => value?.toLowerCase().includes(text))),
+      (!text || [user.display_name, user.email, user.org_name, ...(user.applications ?? []).map(app => app.code)].some(value => value?.toLowerCase().includes(text))),
   );
 }
 

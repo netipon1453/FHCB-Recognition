@@ -13,6 +13,21 @@ export const REMOVE_RESULT = {
   not_found: "This account is no longer an administrator.",
 };
 
+// What the administrator is told before rights are removed. theirs: how many applications that person looks after.
+export const removalWarning = (email, theirs) =>
+  `${email} can no longer use the admin pages.${theirs ? ` ${theirs} application(s) assigned to them become unassigned.` : ""} The account itself is not deleted.`;
+
+export const NAME_LIMIT = 80;
+
+export const NAME_RESULT = {
+  saved: "Name saved.",
+  too_long: `The name is too long (at most ${NAME_LIMIT} characters).`,
+  not_found: "This account is no longer an administrator.",
+};
+
+// How an administrator is called on the pages: the name when there is one, otherwise the address.
+export const adminLabel = admin => admin?.display_name?.trim() || admin?.email || "";
+
 export const OWNER_FILTERS = [
   ["", "Everyone's"],
   ["mine", "Assigned to me"],
@@ -21,10 +36,11 @@ export const OWNER_FILTERS = [
 
 // The applications with the name of the person looking after each. assignments is { applicationId: adminId }.
 export function withOwners(apps, assignments, admins) {
-  const emails = new Map(admins.map(admin => [admin.user_id, admin.email]));
+  const known = new Map(admins.map(admin => [admin.user_id, admin]));
   return apps.map(app => {
     const ownerId = assignments[app.id] ?? null;
-    return { ...app, ownerId, ownerEmail: ownerId ? emails.get(ownerId) ?? "Another administrator" : null };
+    const owner = known.get(ownerId);
+    return { ...app, ownerId, ownerEmail: ownerId ? owner?.email ?? "Another administrator" : null, ownerName: ownerId ? adminLabel(owner) || "Another administrator" : null };
   });
 }
 

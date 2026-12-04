@@ -72,7 +72,7 @@ const dateTime = value =>
     minute: "2-digit",
   });
 
-export const statusName = dbStatus => (dbStatus === "draft" ? "Draft" : (STATUS_LABEL[DB_TO_UI[dbStatus]] ?? dbStatus));
+const statusName = dbStatus => (dbStatus === "draft" ? "Draft" : (STATUS_LABEL[DB_TO_UI[dbStatus]] ?? dbStatus));
 
 // One list of everything that happened to an application, newest first: the steps (status changes, payment, appointments, reports,
 // certificates) and the officers' notes. A note written while deciding carries the status it led to.
