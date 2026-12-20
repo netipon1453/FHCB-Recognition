@@ -126,6 +126,7 @@ export default function Correct() {
       name="correct"
       title="Correct your application"
       applicationCode={application?.application_code}
+      applicationDate={application?.created_at}
       footer={
         withFooter ? (
           <ActionBar formId="correct-form" onPrevious={() => navigate("/dashboard")} saving={busy} nextLabel="Resubmit for review" />

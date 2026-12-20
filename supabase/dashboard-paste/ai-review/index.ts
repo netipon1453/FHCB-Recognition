@@ -4,7 +4,10 @@
 // Its original TypeScript types were removed during bundling.
 // supabase/functions/ai-review/index.ts
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { buildAiFormDrafts, buildOverallAiDraft } from "./reportDrafts.js";
+import { REQUIRED_FORM, aiCoverage, applyNarrative, buildAiFormDrafts, buildNarrativeFacts, buildOverallAiDraft } from "./reportDrafts.js";
+import { skippedForms } from "./reportCicot.js";
+import { budgetFor, compactPages, isBlankImage, pageCoverage, runPool, scanPlan, selectText, shrinkImage } from "./aiReading.js";
+import { FORM_READ_SCHEMA, buildFormMessages, checkFormAnswer, excerptOf, fileSheet, formReadFindings, formSheet, frequencyMonths } from "./formReading.js";
 
 // supabase/functions/ai-review/required-documents.ts
 var REQUIRED_DOCUMENTS = [
@@ -97,10 +100,12 @@ function personSlots(application) {
     )
   );
 }
+const formsOf = (application) => [1, 2, 3, 4, 5, 6].map((n) => application?.[`form${n}`]);
 function findMissing(application, documents) {
+  const skipped = skippedForms(formsOf(application));
   const uploaded = new Set(documents.map((doc) => doc.field));
   const staticSlots = REQUIRED_DOCUMENTS.filter(
-    (slot) => !slot.when || application[slot.when.form]?.[slot.when.key]
+    (slot) => !skipped.includes(REQUIRED_FORM[slot.field]) && (!slot.when || application[slot.when.form]?.[slot.when.key])
   );
   return [...staticSlots, ...personSlots(application)].filter((slot) => !uploaded.has(slot.field));
 }
@@ -155,15 +160,18 @@ var openAiFormatLevel = 0;
 // "quick" asks a model that thinks before it answers to skip that for one call (copying text off a picture). If the host refuses the
 // setting, it is not sent again.
 var quickAnswerSupported = true;
+var ollamaThinkSupported = true;
 // เส้นตายครอบคลุมทั้งการส่งคำขอและการลองใหม่เมื่อผู้ให้บริการจำกัดโควตา
 // ระดับรูปแบบคำตอบลดจาก schema ลงเมื่อปลายทางปฏิเสธ เพื่อรองรับ API ที่ทำงานต่างกัน
-async function chatOpenAi(settings, { messages, schema, timeoutMs, quick }) {
+async function chatOpenAi(settings, { messages, schema, timeoutMs, quick, maxTokens }) {
   const deadline = Date.now() + timeoutMs;
   const strict = schema ? { type: "json_schema", json_schema: { name: "answer", strict: true, schema: { ...schema, additionalProperties: false } } } : void 0;
   const formatFor = (level) => !schema || level >= 2 ? void 0 : level === 1 ? { type: "json_object" } : strict;
   let responseFormat = formatFor(openAiFormatLevel);
   let lastProblem = "";
-  for (let attempt = 0; attempt < 5; attempt++) {
+  let askQuick = quick && quickAnswerSupported;
+  let capped = true;
+  for (let attempt = 0; attempt < 6; attempt++) {
     const remaining = deadline - Date.now();
     if (remaining < 2e3) break;
     let response;
@@ -172,7 +180,7 @@ async function chatOpenAi(settings, { messages, schema, timeoutMs, quick }) {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${settings.apiKey}` },
         // the newer reasoning models only accept their default temperature
-        body: JSON.stringify({ model: settings.apiModel, ...(/^(o\d|gpt-5)/i.test(settings.apiModel) ? {} : { temperature: 0 }), messages: messages.map(toOpenAiMessage), ...responseFormat ? { response_format: responseFormat } : {}, ...quick && quickAnswerSupported ? { chat_template_kwargs: { enable_thinking: false } } : {} }),
+        body: JSON.stringify({ model: settings.apiModel, ...(/^(o\d|gpt-5)/i.test(settings.apiModel) ? {} : { temperature: 0 }), messages: messages.map(toOpenAiMessage), ...responseFormat ? { response_format: responseFormat } : {}, ...askQuick ? { chat_template_kwargs: { enable_thinking: false }, ...capped && maxTokens ? { max_tokens: maxTokens } : {} } : {} }),
         signal: AbortSignal.timeout(remaining)
       });
     } catch (error) {
@@ -181,6 +189,11 @@ async function chatOpenAi(settings, { messages, schema, timeoutMs, quick }) {
     }
     if (response.ok) {
       const { choices } = await response.json();
+      // cut off by the cap (a host that thinks anyway uses it up): ask once more without it
+      if (askQuick && capped && maxTokens && choices?.[0]?.finish_reason === "length") {
+        capped = false;
+        continue;
+      }
       return choices?.[0]?.message?.content ?? "";
     }
     const detail = await response.text();
@@ -192,8 +205,12 @@ async function chatOpenAi(settings, { messages, schema, timeoutMs, quick }) {
       await new Promise((resolve) => setTimeout(resolve, wait));
       continue;
     }
-    if (quick && quickAnswerSupported && [400, 422].includes(response.status)) {
-      quickAnswerSupported = false;
+    // the file does not fit the model: asking again differently cannot help, and must not change how later files are asked
+    if (response.status === 400 && /context (size|length|window)|maximum context|too long/i.test(detail)) throw new Error(`The document is too long for the AI service (lower MAX_DOC_CHARS): ${detail.slice(0, 120)}`);
+    if (askQuick && [400, 422].includes(response.status)) {
+      askQuick = false;
+      // only a complaint about the setting itself stops it for later calls; a file that is too long must not slow all the others
+      if (/chat_template_kwargs|enable_thinking|unrecognized|unknown|extra (inputs|fields)|unsupported/i.test(detail)) quickAnswerSupported = false;
       continue;
     }
     if ([400, 404, 422].includes(response.status) && schema && openAiFormatLevel < 2) {
@@ -213,7 +230,8 @@ async function chatOpenAi(settings, { messages, schema, timeoutMs, quick }) {
 async function chat(settings, options) {
   return settings.provider === "openai" ? chatOpenAi(settings, options) : chatOllama(settings, options);
 }
-async function chatOllama(settings, { model, messages, schema, timeoutMs }) {
+async function chatOllama(settings, { model, messages, schema, timeoutMs, quick, maxTokens }) {
+  const noThinking = settings.disableThinking || quick && ollamaThinkSupported;
   const headers = {
     "Content-Type": "application/json",
     "ngrok-skip-browser-warning": "true"
@@ -229,8 +247,8 @@ async function chatOllama(settings, { model, messages, schema, timeoutMs }) {
         messages,
         stream: false,
         format: schema,
-        options: { temperature: 0 },
-        ...settings.disableThinking ? { think: false } : {}
+        options: { temperature: 0, ...noThinking && maxTokens ? { num_predict: maxTokens } : {} },
+        ...noThinking ? { think: false } : {}
       }),
       signal: AbortSignal.timeout(timeoutMs)
     });
@@ -245,6 +263,11 @@ async function chatOllama(settings, { model, messages, schema, timeoutMs }) {
   }
   if (!response.ok) {
     const detail = await response.text();
+    // a model without a thinking mode may refuse the setting
+    if (quick && ollamaThinkSupported && !settings.disableThinking && response.status === 400 && /think/i.test(detail)) {
+      ollamaThinkSupported = false;
+      return chatOllama(settings, { model, messages, schema, timeoutMs, quick, maxTokens });
+    }
     if (response.status === 404 && /<!doctype html|<html/i.test(detail)) {
       throw new OllamaConnectionError("The Ollama tunnel is unavailable. Restart the existing tunnel and update OLLAMA_URL in Supabase if its address changed.");
     }
@@ -257,75 +280,58 @@ async function chatOllama(settings, { model, messages, schema, timeoutMs }) {
 // supabase/functions/ai-review/extract.ts
 var MIN_PDF_TEXT = 40;
 var MAX_PDF_PAGES = 100;
-var MAX_SCAN_PAGES = 3;
+var MAX_IMAGE_SIDE = 1600;
 var IMAGE_FILE = /\.(png|jpe?g|webp|gif)$/i;
-var IMAGE_PROMPT = "Transcribe all the text visible in this image exactly as written. Then describe what kind of document it is: the issuer, names, numbers, dates, stamps and signatures. Reply with plain text only.";
-// A long document is read from both ends: the first pages carry the title, numbers, revision table and header, the last pages carry
-// the approval and signature blocks. Reading only the first part would never see the end of a manual.
-function headAndTail(text, limit) {
-  if (text.length <= limit) return text;
-  const tail = Math.floor(limit * 0.3);
-  const head = limit - tail - 40;
-  return `${text.slice(0, head)}
-
-[... the middle of the document is not shown ...]
-
-${text.slice(text.length - tail)}`;
-}
+var IMAGE_PROMPT = "Transcribe all the text visible in this image exactly as written. Then add one or two lines saying what kind of document it is and whether it has stamps or signatures. Reply with plain text only.";
+// The most a reading may write. Applies only when the model answers without thinking first.
+var ANSWER_TOKENS = { transcription: 1800, fields: 1500, narrative: 1500, form: 1200 };
 function shorten(text, limit) {
   const clean = text.replace(/\s+\n/g, "\n").trim();
   return clean.length > limit ? `${clean.slice(0, limit)}
 [text cut: ${clean.length - limit} more characters]` : clean;
 }
 // ข้อความที่ฝังใน PDF ใช้ได้ทันที ส่วนหน้าที่ข้อความน้อยจะลองถอดจากภาพตามเพดานและเวลาที่เหลือ
-// รายการหน้ารักษาลำดับเดิม แม้คำขอถอดภาพจะทำพร้อมกัน
-async function readPdf(buffer, settings, timeoutMs) {
+// ก่อนส่งจะตัดหัว/ท้ายกระดาษที่ซ้ำ และเลือกหน้าตามชนิดเอกสาร เพื่อให้โมเดลอ่านน้อยลง
+async function readPdf(buffer, settings, timeoutMs, kind) {
   const deadline = Date.now() + timeoutMs;
   const pdf = await getDocumentProxy(buffer, { maxImageSize: 16777216, isOffscreenCanvasSupported: false, isImageDecoderSupported: false });
   if (pdf.numPages > MAX_PDF_PAGES) return { readable: false, note: `PDF exceeds ${MAX_PDF_PAGES} pages. Check it by hand.` };
-  const { text: pages } = await extractText(pdf);
-  const parts = [];
+  const { text: raw } = await extractText(pdf);
+  const blank = raw.flatMap((page, index) => page.trim().length < MIN_PDF_TEXT ? [index + 1] : []);
+  const pages = compactPages(raw).map((text, index) => ({ number: index + 1, text }));
+  const embedded = pages.reduce((sum, page) => sum + page.text.length, 0);
+  const plan = scanPlan(blank, raw.length, embedded);
   const transcriptions = [];
   let scanned = 0;
-  let incomplete = false;
-  for (let index = 0; index < pages.length; index++) {
-    const text2 = pages[index].trim();
-    if (text2.length >= MIN_PDF_TEXT) {
-      parts.push(`Page ${index + 1}:
-${text2}`);
+  let layered = 0;
+  for (const pageNumber of plan.order) {
+    if (!settings.visionModel || scanned >= plan.limit || layered >= 3 || deadline - Date.now() < 15e3) break;
+    const images = await extractImages(pdf, pageNumber);
+    const pictures = images.filter((image) => image.width >= 100 && image.height >= 100).sort((a, b) => b.width * b.height - a.width * a.height);
+    if (!pictures.length) continue;
+    // the largest picture that shows something: the background of a layered scan is the largest one and is empty
+    const largest = pictures.find((image) => !isBlankImage(image));
+    if (!largest) {
+      layered++;
       continue;
     }
-    incomplete = true;
-    if (text2) parts.push(`Page ${index + 1}:
-${text2}`);
-    if (!settings.visionModel || scanned >= MAX_SCAN_PAGES || deadline - Date.now() < 15e3) continue;
-    const images = await extractImages(pdf, index + 1);
-    const largest = images.sort((a, b) => b.width * b.height - a.width * a.height)[0];
-    if (!largest || largest.width < 100 || largest.height < 100) continue;
     scanned++;
     const remaining = deadline - Date.now();
-    if (remaining < 15e3) continue;
-    const png = new PNG({ width: largest.width, height: largest.height });
-    for (let pixel = 0; pixel < largest.width * largest.height; pixel++) {
-      const source = pixel * largest.channels;
-      const target = pixel * 4;
-      const gray = largest.data[source];
-      png.data[target] = gray;
-      png.data[target + 1] = largest.channels === 1 ? gray : largest.data[source + 1];
-      png.data[target + 2] = largest.channels === 1 ? gray : largest.data[source + 2];
-      png.data[target + 3] = largest.channels === 4 ? largest.data[source + 3] : 255;
-    }
-    const slot = parts.push(null) - 1;
-    const pageNumber = index + 1;
+    if (remaining < 15e3) break;
+    const small = shrinkImage(largest, MAX_IMAGE_SIDE);
+    const png = new PNG({ width: small.width, height: small.height });
+    png.data.set(small.data);
     transcriptions.push(readImage(PNG.sync.write(png), settings, remaining).then((imageText) => {
-      if (imageText.readable && imageText.text.trim()) parts[slot] = `Page ${pageNumber} (image transcription):
-${imageText.text}`;
+      if (imageText.readable && imageText.text.trim()) pages[pageNumber - 1] = { number: pageNumber, label: "image transcription", text: imageText.text };
     }));
   }
   await Promise.all(transcriptions);
-  const text = parts.filter(Boolean).join("\n\n");
-  if (!text.trim()) return { readable: false, note: "No readable text was found in this PDF. Check it by hand." };
-  return { readable: true, text: headAndTail(text, settings.maxDocChars), truncated: incomplete || text.trim().length > settings.maxDocChars, fromImage: scanned > 0 };
+  const { text, truncated } = selectText(pages, kind, budgetFor(kind, settings.maxDocChars));
+  if (!text.trim()) {
+    const note = layered ? "The pages of this scan are stored in layers and their text could not be taken out. Check it by hand." : "No readable text was found in this PDF. Check it by hand.";
+    return { readable: false, note, ...pageCoverage(raw.length, "") };
+  }
+  return { readable: true, text, truncated: blank.length > 0 || truncated, fromImage: scanned > 0, ...pageCoverage(raw.length, text) };
 }
 async function readImage(buffer, settings, timeoutMs) {
   if (!settings.visionModel) {
@@ -339,12 +345,13 @@ async function readImage(buffer, settings, timeoutMs) {
     model: settings.visionModel,
     messages: [{ role: "user", content: IMAGE_PROMPT, images: [encodeBase64(buffer)] }],
     timeoutMs,
-    quick: true
+    quick: true,
+    maxTokens: ANSWER_TOKENS.transcription
   });
   return { readable: true, text: shorten(answer, settings.maxDocChars), truncated: answer.trim().length > settings.maxDocChars, fromImage: true, imageSize: imageSize(buffer) };
 }
-function readDocument({ name, buffer }, settings, timeoutMs) {
-  if (/\.pdf$/i.test(name)) return readPdf(buffer, settings, timeoutMs);
+function readDocument({ name, buffer, kind }, settings, timeoutMs) {
+  if (/\.pdf$/i.test(name)) return readPdf(buffer, settings, timeoutMs, kind);
   if (IMAGE_FILE.test(name)) return readImage(buffer, settings, timeoutMs);
   return Promise.resolve({
     readable: false,
@@ -1180,6 +1187,8 @@ async function checkDocument(settings, { doc, content, application, timeoutMs })
     model: settings.model,
     timeoutMs,
     schema: buildSchema(spec),
+    quick: !settings.think,
+    maxTokens: ANSWER_TOKENS.fields,
     messages: buildMessages({ spec, doc, content, systemPrompt: loadSystemPrompt() })
   });
   const answer = parseAnswer(raw);
@@ -1200,6 +1209,7 @@ async function checkDocument(settings, { doc, content, application, timeoutMs })
     verdict: outcome.verdict,
     readable: true,
     issues: outcome.issues.map((issue) => issue.message),
+    kind: answer.is_this_document_type,
     evidence: outcome.evidence.slice(0, MAX_EVIDENCE2),
     facts: factsOf(outcome.values)
   };
@@ -1290,9 +1300,10 @@ function formAnswerChecks(application) {
   const f = (n) => application?.[`form${n}`] || {};
   const f1 = f(1), f2 = f(2), f3 = f(3), f4 = f(4), f5 = f(5), f6 = f(6);
   const today = new Date().toISOString().slice(0, 10);
+  const skipped = skippedForms(formsOf(application));
   const empty = (n, data) => {
     if (Object.keys(data).length) return false;
-    add(n, `Form ${n} has no saved answers`, "");
+    if (!skipped.includes(n)) add(n, `Form ${n} has no saved answers`, "");
     return true;
   };
 
@@ -1342,7 +1353,9 @@ function formAnswerChecks(application) {
     const freqKeys = Object.keys(f4).filter((key) => key.startsWith("audit_frequency_") && f4[key]);
     if (!freqKeys.length) add(4, "Audit frequency is not answered", "");
     const frequency = f3.audit_frequency ? alnum(f3.audit_frequency) : "";
-    if (frequency && freqKeys.length && !freqKeys.some((key) => alnum(f4[key]).includes(frequency) || frequency.includes(alnum(f4[key])))) add(4, "Audit frequency differs between Form 3 and Form 4", `Form 3: ${f3.audit_frequency} / Form 4: ${freqKeys.map((key) => f4[key]).join(", ")}`);
+    const months = frequencyMonths(f3.audit_frequency);
+    const same = (value) => months && frequencyMonths(value) ? frequencyMonths(value) === months : alnum(value).includes(frequency) || frequency.includes(alnum(value));
+    if (frequency && freqKeys.length && !freqKeys.some((key) => same(f4[key]))) add(4, "Audit frequency differs between Form 3 and Form 4", `Form 3: ${f3.audit_frequency} / Form 4: ${freqKeys.map((key) => f4[key]).join(", ")}`);
     if (f4.halal_regulation_yes && !(f4.addFileGuidelines || []).length) add(4, "Halal regulation is Yes but no guideline file is uploaded", "");
     if (!(f4.addFileManagement || []).length) add(4, "No management documents uploaded", "");
     if (!(f4.addFHCBDoc || []).length) add(4, "No certification process documents uploaded", "");
@@ -1400,7 +1413,8 @@ function assemble({
   missing,
   language,
   model,
-  application
+  application,
+  formReads = []
 }) {
   const wording = wordingFor(language);
   const count = (verdict) => documents.filter((doc) => doc.verdict === verdict).length;
@@ -1414,7 +1428,7 @@ function assemble({
   let overall = "complete";
   if (counts.attention) overall = "needs_attention";
   const cross = crossChecks(documents, application);
-  const forms = formAnswerChecks(application);
+  const forms = [...formAnswerChecks(application), ...formReadFindings(formReads, FORM_TITLES)];
   if (counts.problem || counts.missing || cross.length || forms.length) overall = "incomplete";
   return {
     overall,
@@ -1424,7 +1438,8 @@ function assemble({
     missing: missing.map((slot) => ({ label: slot.label, reason: wording.notUploaded })),
     documents,
     cross,
-    forms
+    forms,
+    formReads
   };
 }
 
@@ -1462,6 +1477,7 @@ function loadSettings() {
       language: Deno.env.get("REPLY_LANGUAGE") || "English",
       maxDocChars: Number(Deno.env.get("MAX_DOC_CHARS") || 16e3),
       timeoutMs: Number(Deno.env.get("MODEL_TIMEOUT_SECONDS") || 60) * 1e3,
+      think: Deno.env.get("AI_THINKING") === "true",
       disableThinking: true
     };
   }
@@ -1479,10 +1495,13 @@ function loadSettings() {
     language: Deno.env.get("REPLY_LANGUAGE") || "English",
     maxDocChars: Number(Deno.env.get("MAX_DOC_CHARS") || 8e3),
     timeoutMs: Number(Deno.env.get("MODEL_TIMEOUT_SECONDS") || 120) * 1e3,
+    think: Deno.env.get("AI_THINKING") === "true",
     disableThinking: Deno.env.get("OLLAMA_DISABLE_THINKING") === "true"
   };
 }
-async function reviewEligibility(service, applicationId) {
+// One completed check per submission, unless an administrator asks for another: "after" is the latest check they saw when they
+// confirmed. It stops matching as soon as the new check exists, so a repeated or late call never starts a third one.
+async function reviewEligibility(service, applicationId, after) {
   const { data: application, error } = await service.from("fhcb_applications").select("status").eq("id", applicationId).single();
   if (error) throw new Error(error.message);
   if (!["submitted", "under_review"].includes(application.status)) return { eligible: false };
@@ -1496,7 +1515,15 @@ async function reviewEligibility(service, applicationId) {
   if (submittedAt) completed = completed.gte("started_at", submittedAt);
   const { data: done, error: reviewError } = await completed.limit(1).maybeSingle();
   if (reviewError) throw new Error(reviewError.message);
-  return { eligible: !done, submittedAt };
+  if (!done) return { eligible: true, submittedAt };
+  // a check that is under way next to a completed one is a repeat that was asked for: let it go on to the end
+  const { data: active, error: activeError } = await service.from("ai_reviews").select("id").eq("application_id", applicationId).in("status", ["queued", "running"]).limit(1).maybeSingle();
+  if (activeError) throw new Error(activeError.message);
+  if (active) return { eligible: true, submittedAt };
+  if (!after) return { eligible: false, submittedAt };
+  const { data: latest, error: latestError } = await service.from("ai_reviews").select("id").eq("application_id", applicationId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (latestError) throw new Error(latestError.message);
+  return { eligible: latest?.id === after, submittedAt };
 }
 
 async function findOrCreateReview(service, applicationId, userId, model, submittedAt) {
@@ -1529,18 +1556,28 @@ async function claimLease(service, reviewId) {
   return data;
 }
 // Files that were already checked are not checked again: a result is reused when the file's bytes, its slot and the answers it is
-// compared with are the same as in an earlier check of this application. Change CHECK_VERSION when the checks themselves change.
-var CHECK_VERSION = "v4";
+// compared with are the same as in an earlier check of this application (not across a repeat an administrator asked for, see
+// loadCache). Change CHECK_VERSION when the checks themselves change.
+var CHECK_VERSION = "v7";
 async function fingerprintOf(buffer, doc, context, settings) {
-  const extra = new TextEncoder().encode(JSON.stringify([CHECK_VERSION, settings.model, settings.visionModel, doc.field, doc.label, context]));
+  const extra = new TextEncoder().encode(JSON.stringify([CHECK_VERSION, settings.model, settings.visionModel, settings.think, doc.field, doc.label, context]));
   const joined = new Uint8Array(buffer.length + extra.length);
   joined.set(buffer);
   joined.set(extra, buffer.length);
   const hash = await crypto.subtle.digest("SHA-256", joined);
   return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
+// A repeat of a completed check reads every file again: nothing from before that completed check is taken over. What an attempt at
+// the repeat itself had read before it broke off or was stopped is still used.
 async function loadCache(service, review) {
-  const { data } = await service.from("ai_reviews").select("result").eq("application_id", review.application_id).neq("id", review.id).order("created_at", { ascending: false }).limit(5);
+  const { submittedAt } = await reviewEligibility(service, review.application_id);
+  let completed = service.from("ai_reviews").select("created_at").eq("application_id", review.application_id).eq("status", "done").neq("id", review.id);
+  if (submittedAt) completed = completed.gte("started_at", submittedAt);
+  const { data: done, error } = await completed.order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error(error.message);
+  let earlier = service.from("ai_reviews").select("result").eq("application_id", review.application_id).neq("id", review.id);
+  if (done) earlier = earlier.gt("created_at", done.created_at);
+  const { data } = await earlier.order("created_at", { ascending: false }).limit(5);
   const cache = /* @__PURE__ */ new Map();
   for (const row of data ?? []) {
     for (const doc of row.result?.documents ?? []) {
@@ -1557,6 +1594,31 @@ async function controlState(service, reviewId) {
   const { data: flag } = await service.from("ai_reviews").select("paused_at").eq("id", reviewId).maybeSingle();
   return flag?.paused_at ? "paused" : null;
 }
+// อ่านคำตอบทั้งฟอร์มคู่กับไฟล์ของฟอร์มนั้นหนึ่งครั้ง คืน null เมื่อเวลาในรอบเหลือน้อยเกินไปและควรลองใหม่ในรอบถัดไป
+async function readForm(settings, application, no, documents, timeLeft, secondTry) {
+  const sheet = formSheet(application[`form${no}`]);
+  const files = fileSheet(documents);
+  const began = Date.now();
+  const failed = (reason) => ({ form: no, points: [], failed: true, note: `The answers of this form could not be read. Please compare them with the files by hand. (${reason})`, at: Date.now() });
+  // An answer that cannot be understood is asked for once more, with room for a longer one (a cut-off answer is the likely cause).
+  // When this round has too little time left for the second try, the next round makes it, and that one is the last.
+  for (let attempt = secondTry ? 2 : 1; ; attempt++) {
+    const timeoutMs = timeLeft();
+    if (attempt === 2 && !secondTry && timeoutMs < 2e4) return { retry: true };
+    try {
+      const messages = buildFormMessages(FORM_TITLES[no], sheet, files);
+      const raw = await chat(settings, { model: settings.model, messages, schema: FORM_READ_SCHEMA, timeoutMs, quick: !settings.think, maxTokens: ANSWER_TOKENS.form * attempt });
+      const answer = checkFormAnswer(raw, sheet, files);
+      console.log(`ai-review form${no}: ${((Date.now() - began) / 1e3).toFixed(1)} s, ${sheet.length} answers, ${files.length} files, ${answer ? `${answer.points.length} points kept, ${answer.dropped} dropped` : `answer not understood on try ${attempt} (${String(raw ?? "").length} characters)`}`);
+      if (answer) return { form: no, summary: answer.summary, points: answer.points, answers: sheet.length, files: files.length, at: Date.now() };
+      if (attempt >= 2) return failed("the answer was not understood twice");
+    } catch (failure) {
+      if (failure instanceof OllamaConnectionError) throw failure;
+      if (failure.retryLater || failure.timeout && timeoutMs < settings.timeoutMs - 1e3) return attempt === 2 ? { retry: true } : null;
+      return failed(failure.message);
+    }
+  }
+}
 // หนึ่งรอบมีเวลาจำกัด จึงอ่านผลสะสมและทำต่อจากไฟล์แรกที่ยังไม่มีผล
 // ผลที่เสร็จข้ามลำดับถูกพักไว้จนบันทึกต่อเนื่องได้ ส่วน timeout มีบัญชีไฟล์ที่ต้องลองอีกครั้ง
 async function checkSlice(service, review, settings, startedAt) {
@@ -1570,10 +1632,13 @@ async function checkSlice(service, review, settings, startedAt) {
   const results = review.result?.documents ?? [];
   const buffered = review.result?.buffered ?? {};
   const deferredFiles = review.result?.deferredFiles ?? {};
+  const formReads = review.result?.formReads ?? {};
+  const formRetries = review.result?.formRetries ?? {};
   const cache = await loadCache(service, review);
   async function checkFile(doc) {
     let timeoutMs = Math.min(settings.timeoutMs, HARD_LIMIT_MS - (Date.now() - startedAt) - 5e3);
     const metadata = { formNumber: doc.formNumber, field: doc.field };
+    const began = Date.now();
     try {
       const { data: file, error: downloadError } = await service.storage.from("documents").download(doc.path);
       if (downloadError) throw new Error(`download failed: ${downloadError.message}`);
@@ -1582,7 +1647,7 @@ async function checkSlice(service, review, settings, startedAt) {
       const known = cache.get(fp);
       if (known) return { ...known, ...metadata, reused: true };
       const content = await readDocument(
-        { name: doc.name, buffer },
+        { name: doc.name, buffer, kind: specFor(doc).id },
         settings,
         timeoutMs
       );
@@ -1590,9 +1655,12 @@ async function checkSlice(service, review, settings, startedAt) {
       if (content.readable && remainingMs < 5e3) return null;
       timeoutMs = remainingMs;
       const result2 = content.readable ? await checkDocument(settings, { doc, content: content.text, application: applicationContext(application, doc), timeoutMs: remainingMs }) : unreadableResult(doc, content.note);
+      if (content.pages) Object.assign(result2, { pages: content.pages, pagesRead: content.pagesRead, pagesNotRead: content.pagesNotRead });
       if (content.readable && content.truncated) {
         if (result2.verdict === "ok") result2.verdict = "attention";
-        result2.issues.push("This document may have been only partly read (for example, a long document or a scanned page). Review the original manually.");
+        result2.issues.push(content.pagesRead < content.pages
+          ? `Only ${content.pagesRead} of ${content.pages} pages of this document were read (not read: page ${content.pagesNotRead}). Review the original manually.`
+          : "This document may have been only partly read (for example, a long document or a scanned page). Review the original manually.");
       }
       if (doc.field === "officialHalalLogo" && content.imageSize && (content.imageSize.width < 300 || content.imageSize.height < 300)) {
         if (result2.verdict === "ok") result2.verdict = "attention";
@@ -1602,6 +1670,8 @@ async function checkSlice(service, review, settings, startedAt) {
         if (result2.verdict === "ok") result2.verdict = "attention";
         result2.issues.push("Text was read from an image by AI and must be checked against the original image.");
       }
+      if (content.readable) result2.excerpt = excerptOf(content.text);
+      console.log(`ai-review ${doc.field}: ${((Date.now() - began) / 1e3).toFixed(1)} s, ${content.text?.length ?? 0} characters sent`);
       return { ...result2, fp, at: Date.now(), ...metadata };
     } catch (failure) {
       if (failure instanceof OllamaConnectionError) throw failure;
@@ -1611,44 +1681,55 @@ async function checkSlice(service, review, settings, startedAt) {
     }
   }
 
-  while (results.length < documents.length && Date.now() - startedAt < START_NEW_FILE_BEFORE_MS && !await controlState(service, review.id)) {
-    const offset = results.length;
-    const group = documents.slice(offset, offset + settings.fileConcurrency);
-    const checked = await Promise.allSettled(group.map((doc, index) => buffered[offset + index] ?? checkFile(doc)));
-    for (const [index, result] of checked.entries()) {
-      if (result.status !== "fulfilled") continue;
-      const position = offset + index;
-      if (result.value) {
-        buffered[position] = result.value;
-        delete deferredFiles[position];
-      } else {
-        const doc = group[index];
-        if (deferredFiles[position]) {
-          buffered[position] = {
-            ...failedResult(doc, settings.language, "The AI check timed out again. Review this file manually."),
-            formNumber: doc.formNumber,
-            field: doc.field,
-          };
-          delete deferredFiles[position];
-        } else {
-          deferredFiles[position] = true;
-        }
-      }
-    }
-    // Keep the cursor contiguous while retaining any files that finished ahead of it.
+  // Keep the cursor contiguous while retaining any files that finished ahead of it.
+  const advance = () => {
     while (buffered[results.length]) {
       const index = results.length;
       results.push(buffered[index]);
       delete buffered[index];
     }
+  };
+  let saving = Promise.resolve();
+  const save = () => saving = saving.then(async () => {
     const { error: progressError } = await service.from("ai_reviews")
-      .update({ result: { partial: true, total: documents.length, documents: results, buffered, deferredFiles } })
+      .update({ result: { partial: true, total: documents.length, documents: results, buffered, deferredFiles, formReads, formRetries } })
       .eq("id", review.id).eq("status", "running");
     if (progressError) throw new Error(progressError.message);
-    const rejected = checked.find(result => result.status === "rejected");
-    if (rejected) throw rejected.reason;
-    if (results.length < offset + group.length) break;
-  }
+  });
+  advance();
+  const waiting = documents.map((_, position) => position).filter((position) => position >= results.length && !buffered[position]);
+  let finished = 0;
+  let spentMs = 0;
+  await runPool(waiting, settings.fileConcurrency, async (position) => {
+    const doc = documents[position];
+    const began = Date.now();
+    const value = await checkFile(doc);
+    if (value) {
+      buffered[position] = value;
+      delete deferredFiles[position];
+      finished++;
+      spentMs += Date.now() - began;
+    } else if (deferredFiles[position]) {
+      buffered[position] = {
+        ...failedResult(doc, settings.language, "The AI check timed out again. Review this file manually."),
+        formNumber: doc.formNumber,
+        field: doc.field,
+      };
+      delete deferredFiles[position];
+    } else {
+      deferredFiles[position] = true;
+    }
+    advance();
+    await save();
+    // no time was left for this one: leave the rest to the next round
+    return Boolean(value);
+  }, async () => {
+    const elapsed = Date.now() - startedAt;
+    if (elapsed >= START_NEW_FILE_BEFORE_MS) return false;
+    // do not begin a file that would most likely be cut off before it is done, only to be read again
+    if (finished && HARD_LIMIT_MS - elapsed - 5e3 < spentMs / finished) return false;
+    return !await controlState(service, review.id);
+  });
   if (results.length < documents.length) {
     const control = await controlState(service, review.id);
     if (control) {
@@ -1658,7 +1739,29 @@ async function checkSlice(service, review, settings, startedAt) {
     await service.from("ai_reviews").update({ lease_until: null }).eq("id", review.id).eq("status", "running");
     return { status: "running", done: false, checked: results.length, total: documents.length };
   }
+  // Every file has been read: now each form is read as a whole, its answers together with what its files say.
+  const unread = FORMS.map((_, index) => index + 1).filter((no) => !formReads[no] && Object.keys(application[`form${no}`] ?? {}).length);
+  for (const no of unread) {
+    const elapsed = Date.now() - startedAt;
+    const timeoutMs = Math.min(settings.timeoutMs, HARD_LIMIT_MS - elapsed - 5e3);
+    if (elapsed >= START_NEW_FILE_BEFORE_MS || timeoutMs < 2e4 || await controlState(service, review.id)) break;
+    const read = await readForm(settings, application, no, results.filter((doc) => doc.formNumber === no), () => Math.min(settings.timeoutMs, HARD_LIMIT_MS - (Date.now() - startedAt) - 5e3), Boolean(formRetries[no]));
+    if (!read) break;
+    if (read.retry) {
+      formRetries[no] = true;
+      await save();
+      break;
+    }
+    formReads[no] = read;
+    await save();
+  }
+  if (unread.some((no) => !formReads[no])) {
+    await service.from("ai_reviews").update({ lease_until: null }).eq("id", review.id).eq("status", "running");
+    const control = await controlState(service, review.id);
+    return control ? { status: control, done: true } : { status: "running", done: false, checked: results.length, total: documents.length };
+  }
   const result = assemble({
+    formReads: Object.values(formReads),
     documents: results,
     missing: findMissing(application, documents),
     language: settings.language,
@@ -1679,8 +1782,18 @@ async function checkSlice(service, review, settings, startedAt) {
     docs: documents,
   };
   const completed = { ...review, status: "done", result };
-  const { draft } = buildOverallAiDraft(app, completed);
+  const { draft, readNone } = buildOverallAiDraft(app, completed);
   const { drafts } = buildAiFormDrafts(app, completed);
+  // The report waits for the administrator with its summary and conclusion already worded. The wording needs most of a minute: with
+  // less than that left, the next round does it. If the model cannot do it, the standard wording stays.
+  if (!readNone) {
+    if (HARD_LIMIT_MS - (Date.now() - startedAt) < 65e3) {
+      await service.from("ai_reviews").update({ lease_until: null }).eq("id", review.id).eq("status", "running");
+      return { status: "running", done: false, checked: results.length, total: documents.length };
+    }
+    const written = await composeNarrative(settings, buildNarrativeFacts(app, draft.verification, aiCoverage(completed)));
+    if (!written.ok || !applyNarrative(draft, written)) console.log(`ai-review report wording: standard text kept (${written.reason ?? "refused"})`);
+  }
   const { data: saved, error: saveError } = await service.rpc("finish_ai_review", {
     p_review_id: review.id, p_result: result, p_drafts: [draft, ...drafts],
   });
@@ -1689,28 +1802,23 @@ async function checkSlice(service, review, settings, startedAt) {
   return { status: "done", done: true, reviewId: review.id, checked: results.length, total: documents.length };
 }
 // ---- The wording of a report ----
-// The tables of a report are built by code from what the check read. Only the executive summary and the conclusion are written by the
+// The tables of a report and its executive summary are built by code from what the check read. Only the conclusion is written by the
 // model, from the facts the website sends, and the answer is used only if it passes checkNarrative: no number that is not in the facts,
 // no decision about the application, a sensible length. Otherwise the website keeps its own standard wording.
-var NARRATIVE_PROMPT = `You are a reviewer in the Halal Affairs Department of the Central Islamic Council of Thailand (CICOT). You write the executive summary and the conclusion of a document verification report about the application of one foreign halal certification body (FHCB). The applicant reads the report.
+var NARRATIVE_PROMPT = `You are a reviewer in the Halal Affairs Department of the Central Islamic Council of Thailand (CICOT). You write the conclusion of a document verification report about the application of one foreign halal certification body (FHCB). The applicant reads the report.
 Voice: a human reviewer writing formally and plainly in English ("the submission", "the detail check found", "no X was supplied"). Never mention how the review was done: no word about AI, models, automation, software, systems or checks run by a machine.
 Rules:
 - Use ONLY the facts in the JSON the user gives. Never add a name, number, date, document or finding that is not in it. Write every count as a digit exactly as given.
 - Do not decide anything: never approve, reject or recommend a decision. Say what was found and what the applicant is asked to correct or supply.
-- executive_summary: ONE paragraph of 3 to 5 sentences. Say how many of the required items have a corresponding file, how many do not contain the document that was asked for, how many contain the right kind of document but with gaps or defects, and what the detail check found between documents. Do not write a list in it.
-- key_points: the 2 to 4 findings that matter most, chosen from "findings_to_choose_from". Each is 1 or 2 sentences that name the document and say exactly what is missing or wrong.
 - conclusion: 2 to 4 sentences: what the applicant is asked to correct or supply, and that the submission will be reviewed again after the requested updates are received.
 - If "read_nothing" is true, say that none of the files could be read and that the documents are still to be reviewed.
 Reply with the JSON object only.`;
-var NARRATIVE_SCHEMA = { type: "object", properties: { executive_summary: { type: "string" }, key_points: { type: "array", items: { type: "string" } }, conclusion: { type: "string" } }, required: ["executive_summary", "key_points", "conclusion"] };
+var NARRATIVE_SCHEMA = { type: "object", properties: { conclusion: { type: "string" } }, required: ["conclusion"] };
 // Words that would tell the applicant how the review was done. A bare "AI" is allowed because it can be part of a name in the facts.
 var NARRATIVE_FORBIDDEN = /\b(artificial intelligence|machine learning|language model|algorithm|automat\w*|chatbot|the AI|an AI|AI[- ](check|review|service|model|tool|system|generated|written|powered)|ai[- ](check|review|service|model|tool|system|generated))\b/;
 function checkNarrative(parts, facts) {
   const allowed = new Set(JSON.stringify(facts).match(/\d+(?:[.,]\d+)?/g) ?? []);
-  const texts = [["executive_summary", parts?.executive_summary, 40, 1400], ["conclusion", parts?.conclusion, 40, 1000]];
-  const points = Array.isArray(parts?.key_points) ? parts.key_points : null;
-  if (!points || points.length < 1 || points.length > 5) return "key_points has a wrong number of points";
-  points.forEach((point, index) => texts.push([`key_points[${index}]`, point, 20, 500]));
+  const texts = [["conclusion", parts?.conclusion, 40, 1000]];
   for (const [key, value, min, max] of texts) {
     const text = String(value ?? "").trim();
     if (text.length < min || text.length > max) return `${key} has a wrong length`;
@@ -1727,7 +1835,7 @@ async function composeNarrative(settings, facts) {
   ];
   let raw;
   try {
-    raw = await chat(settings, { model: settings.model, messages, schema: NARRATIVE_SCHEMA, timeoutMs: Math.min(settings.timeoutMs, 55e3) });
+    raw = await chat(settings, { model: settings.model, messages, schema: NARRATIVE_SCHEMA, timeoutMs: Math.min(settings.timeoutMs, 55e3), quick: !settings.think, maxTokens: ANSWER_TOKENS.narrative });
   } catch (failure) {
     return { ok: false, reason: String(failure.message).slice(0, 200) };
   }
@@ -1744,7 +1852,7 @@ async function composeNarrative(settings, facts) {
   }
   const problem = checkNarrative(parts, facts);
   if (problem) return { ok: false, reason: problem };
-  return { ok: true, executive_summary: parts.executive_summary.trim(), key_points: parts.key_points.map((point) => String(point).trim()), conclusion: parts.conclusion.trim() };
+  return { ok: true, conclusion: parts.conclusion.trim() };
 }
 Deno.serve(async (req) => {
   const startedAt = Date.now();
@@ -1801,7 +1909,7 @@ Deno.serve(async (req) => {
   let settings;
   let review;
   try {
-    const eligibility = await reviewEligibility(service, body.applicationId);
+    const eligibility = await reviewEligibility(service, body.applicationId, typeof body.after === "string" ? body.after : null);
     if (!eligibility.eligible) return json({ status: "skipped", done: true });
     settings = loadSettings();
     review = await findOrCreateReview(service, body.applicationId, user.id, settings.model, eligibility.submittedAt);

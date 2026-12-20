@@ -52,6 +52,8 @@ function PageTitle() {
           ? "Correct your application"
           : pathname.startsWith("/onsite/")
           ? "On-site assessment"
+          : pathname.startsWith("/report/")
+          ? "Verification report"
           : pathname.startsWith("/certificate/")
           ? "Certificate"
           : TITLES[pathname];

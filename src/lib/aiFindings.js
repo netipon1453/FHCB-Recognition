@@ -1,4 +1,6 @@
 // หน้าที่ของไฟล์นี้ สรุปผลตรวจ AI และจัดข้อที่พบเข้าฟอร์มที่เกี่ยวข้อง
+import { isReviewerNote, reportWording } from "../../supabase/functions/_shared/reportCicot.js";
+
 // What the AI check of an application says, for the one-line summary above the forms and for the suggestions inside each form.
 
 export function countAiPoints(result) {
@@ -42,7 +44,8 @@ export function aiFindingsByForm(review, docs, formOf) {
   for (const doc of review.result?.documents ?? []) {
     if (!doc.readable || !doc.issues?.length) continue;
     const forms = new Set(docs.filter(file => file.name === doc.file).map(formOf));
-    for (const no of forms) doc.issues.forEach((issue, index) => add(no, { key: `ai:${doc.file}:${index}`, label: doc.label, reason: issue }));
+    // the key keeps the place of the issue in the check; a note meant for the reviewer is not offered as a reason for the applicant
+    for (const no of forms) doc.issues.forEach((issue, index) => isReviewerNote(issue) || add(no, { key: `ai:${doc.file}:${index}`, label: doc.label, reason: reportWording(issue) }));
   }
   for (const point of review.result?.forms ?? []) {
     add(point.form, { key: `aiform:${point.title}:${point.detail ?? ""}`, label: point.title, reason: point.detail || point.title });
@@ -54,6 +57,7 @@ export function aiFindingsByForm(review, docs, formOf) {
 // forms by hand. Anything doubtful (a point, a file not read, a file not covered, a later submission) means the forms are needed.
 export function aiPassed(review, app) {
   if (review?.status !== "done" || !review.result || countAiPoints(review.result)) return false;
+  if (review.result.formReads?.some(read => read.failed)) return false;
   const documents = review.result.documents ?? [];
   if (documents.some(doc => doc.failed || doc.readable !== true || doc.verdict !== "ok")) return false;
 
@@ -61,6 +65,18 @@ export function aiPassed(review, app) {
   const checked = new Set(documents.map(doc => doc.file));
   if (!uploads.length || documents.length < uploads.length || uploads.some(upload => !checked.has(upload.name))) return false;
   return isReviewCurrent(review, app);
+}
+
+// Should the AI panel jump to the report draft? Only for a check this page watched from running to finished, and never for one that was
+// part of a queue of several applications. watch: what was seen so far (or null). Returns { watch, open: the report id or null }.
+export function followCheck(watch, review, reports, queued = false) {
+  if (review?.status === "running" || review?.status === "queued") {
+    return { watch: { id: review.id, queued: queued || Boolean(watch?.id === review.id && watch.queued) }, open: null };
+  }
+  if (!watch || review?.status !== "done" || review.id !== watch.id) return { watch: null, open: null };
+  if (watch.queued) return { watch: null, open: null };
+  const overall = (reports ?? []).find(report => report.verification?.aiReviewId === review.id && !report.verification.aiFormNumber);
+  return overall ? { watch: null, open: overall.id } : { watch, open: null };
 }
 
 // Every file of the application, in the order the check goes through them.

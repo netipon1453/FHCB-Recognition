@@ -2,7 +2,29 @@
 // Run with: npm test   (no network, no database)
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { decisionOptions, freeRounds, reviewStages, roundsUsedBy } from "../src/lib/reviewStages.js";
+import { decisionOptions, freeRounds, returnedForms, reviewStages, roundsUsedBy } from "../src/lib/reviewStages.js";
+
+describe("returnedForms", () => {
+  const formOfField = field => ({ "registration-certificate": "form2", "application-logo": "form1" })[field] ?? null;
+
+  test("a ticked form and the form of a ticked document are both sent back", () => {
+    const result = returnedForms(
+      { forms: [{ form: "form1", text: "website" }], docs: [{ field: "registration-certificate", label: "Registration", text: "missing" }] },
+      formOfField,
+    );
+    assert.deepEqual(Object.keys(result), ["1", "2"]);
+    assert.equal(result[1][0].reason, "website");
+    assert.deepEqual(result[2][0], { key: "returned:registration-certificate", label: "Registration", reason: "missing" });
+  });
+
+  test("a full revision sends back all six forms", () => {
+    assert.deepEqual(Object.keys(returnedForms({ full: true }, formOfField)), ["1", "2", "3", "4", "5", "6"]);
+  });
+
+  test("a document of no known form marks nothing", () => {
+    assert.deepEqual(returnedForms({ docs: [{ field: "unknown", label: "x", text: "y" }] }, formOfField), {});
+  });
+});
 
 const states = app => reviewStages(app).map(step => step.state);
 const open = result => result.filter(item => !item.locked).map(item => item.to);

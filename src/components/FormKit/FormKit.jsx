@@ -11,7 +11,7 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const sizeLabel = bytes =>
   bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
-export default function FormShell({ name, title, description, applicationCode, organisation, children, footer }) {
+export default function FormShell({ name, title, description, applicationCode, applicationDate, organisation, children, footer }) {
   // Any edit inside the form marks it as unsaved; saving (or leaving the form) clears the mark.
   useEffect(() => {
     unsaved.clear();
@@ -46,7 +46,7 @@ export default function FormShell({ name, title, description, applicationCode, o
               <tr>
                 <td>{applicationCode || "New"}</td>
                 {organisation !== undefined && <td>{organisation || "-"}</td>}
-                <td>{new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</td>
+                <td>{new Date(applicationDate ?? Date.now()).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</td>
               </tr>
             </tbody>
           </table>

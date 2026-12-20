@@ -127,12 +127,13 @@ export default function AdminReport({ app, initialReportId }) {
     }
     setMessage("");
     const { review } = await fetchLatestAiReview(app.id);
-    const { missing, fromAi } = collectReportInputs(app, review);
+    const { missing, fromAi, toConfirm } = collectReportInputs(app, review);
     const coverage = aiCoverage(review);
     setPicker({
       review,
       missing: missing.length,
       issues: fromAi.length,
+      toConfirm,
       aiDone: coverage.done,
       unreadable: coverage.unreadable,
       readNone: coverage.readNone,
@@ -338,7 +339,7 @@ export default function AdminReport({ app, initialReportId }) {
             . A report written from an AI check is marked as AI-written and can be edited in full; it is only sent when you send it.
           </p>
           {REPORT_TEMPLATES.map(template => {
-            const blocked = template.needsNoMissing && (picker.missing > 0 || picker.issues > 0 || picker.unreadable > 0);
+            const blocked = template.needsNoMissing && (picker.missing > 0 || picker.issues > 0 || picker.toConfirm > 0 || picker.unreadable > 0);
             return (
               <label
                 key={template.id}

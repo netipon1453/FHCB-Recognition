@@ -18,6 +18,8 @@ Deno.serve(async req => {
 
   const apiKey = Deno.env.get("RESEND_API_KEY") ?? "";
   const from = Deno.env.get("EMAIL_FROM");
+  // Optional: where a reply goes instead of the sender, for example a no-reply address.
+  const replyTo = (Deno.env.get("EMAIL_REPLY_TO") ?? "").trim();
   const site = (Deno.env.get("APP_URL") ?? "").replace(/\/$/, "");
   const smtpHost = Deno.env.get("SMTP_HOST") ?? "";
   const smtpPort = Number(Deno.env.get("SMTP_PORT") ?? 465);
@@ -38,7 +40,7 @@ Deno.serve(async req => {
   }
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const settings: Settings = {
-    apiKey, from, site,
+    apiKey, from, replyTo, site,
     smtp: viaSmtp ? { host: smtpHost, port: smtpPort, secure: smtpSecure, user: smtpUser, pass: smtpPass } : null,
   };
   const id = payload?.record?.id;
@@ -290,14 +292,14 @@ async function enrich(admin: ReturnType<typeof createClient>, row: EmailRow, des
 }
 
 type Settings = {
-  apiKey: string; from: string; site: string;
+  apiKey: string; from: string; replyTo: string; site: string;
   smtp: { host: string; port: number; secure: boolean; user: string; pass: string } | null;
 };
 
 async function deliver(
   admin: ReturnType<typeof createClient>,
   row: EmailRow,
-  { apiKey, from, site, smtp }: Settings,
+  { apiKey, from, replyTo, site, smtp }: Settings,
 ) {
   const { id } = row;
   const attempts = row.attempts + 1;
@@ -351,7 +353,9 @@ async function deliver(
       });
       try {
         await transport.sendMail({
-          from, to: row.to_email, subject, text, html,
+          from, to: row.to_email, subject, text, html, ...(replyTo ? { replyTo } : {}),
+          // tells mail programs that a machine sent this, so that out-of-office answers are not sent back
+          headers: { "Auto-Submitted": "auto-generated" },
         });
       } catch (failure) {
         // 4xx answers of the server are temporary (try again later); 5xx answers (wrong password, refused address) are not
@@ -369,7 +373,7 @@ async function deliver(
         "Content-Type": "application/json",
         "Idempotency-Key": `fhcb-outbox/${id}`,
       },
-      body: JSON.stringify({ from, to: [row.to_email], subject, html, text }),
+      body: JSON.stringify({ from, to: [row.to_email], subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}), headers: { "Auto-Submitted": "auto-generated" } }),
       signal: AbortSignal.timeout(10000),
     });
     if (!delivery.ok) {

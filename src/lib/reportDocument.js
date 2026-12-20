@@ -71,6 +71,13 @@ const REPORT_CSS = `
   @media screen and (max-width: 640px) {
     .sheet { margin: 0; padding: 16px 14px; box-shadow: none; }
     th, td { padding-inline: 4px; }
+    /* narrow columns: wider and smaller so "Correction required" wraps between words */
+    .items { font-size: 8pt; }
+    .items th, .items td.status { overflow-wrap: normal; }
+    .items .no { width: 9%; }
+    .items .status { width: 23%; }
+    .review .doc { width: 23%; }
+    .review .file { width: 20%; }
   }
   @page {
     size: A4;

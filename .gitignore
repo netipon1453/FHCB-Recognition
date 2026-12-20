@@ -9,6 +9,8 @@ dist
 
 # local secrets from scripts/start-ollama-tunnel.mjs
 *.local.txt
+*.local.sql
+*.local.zip
 
 # Supabase CLI cache (names the linked project and its owner)
 supabase/.temp/
