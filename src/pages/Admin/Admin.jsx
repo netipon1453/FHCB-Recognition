@@ -28,7 +28,6 @@ import { returnTextFor, sendCorrectionReport } from "../../lib/reports";
 import { fetchDefaultSignature, signatureSnapshot } from "../../lib/signatures";
 import { countBuckets } from "../../lib/workQueue";
 import { confirmAction } from "../../lib/notify";
-import AdminDatabase from "./AdminDatabase";
 import { askForDecision } from "./reviewDialogs";
 import AdminDashboard from "./AdminDashboard";
 import AdminApplication from "./AdminApplication";
@@ -58,7 +57,6 @@ const VIEW_TITLES = {
   signature: "Signatories",
   users: "Users",
   reset: "Data management",
-  database: "Database",
 };
 
 const VIEW_NOTES = {
@@ -66,8 +64,7 @@ const VIEW_NOTES = {
   activity: "What has happened in the system",
   signature: "The people who sign your documents",
   users: "Who has an account, and who can use these pages",
-  reset: "Back up, restore or permanently delete data",
-  database: "Add, view, edit and delete table rows directly",
+  reset: "Back up, restore or edit data",
 };
 
 const NAV_GROUPS = [
@@ -87,7 +84,6 @@ const NAV_GROUPS = [
       { view: "signature", icon: "✍️", text: "Signatories" },
       { view: "users", icon: "👥", text: "Users" },
       { view: "reset", icon: "💾", text: "Data management", className: "" },
-      { view: "database", icon: "🗄️", text: "Database" },
     ],
   },
 ];
@@ -504,8 +500,7 @@ export default function Admin() {
               {view === "activity" && <AdminActivity apps={apps} onOpen={id => openById(id)} />}
               {view === "reports" && <AdminReports apps={owned} admins={team.admins} onExport={exportApplications} />}
               {view === "signature" && <AdminSignature />}
-              {view === "reset" && <AdminData apps={apps} onDone={load} />}
-              {view === "database" && <AdminDatabase />}
+              {view === "reset" && <AdminData onDone={load} />}
             </>
           )}
         </main>
