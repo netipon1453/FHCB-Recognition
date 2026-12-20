@@ -1,7 +1,9 @@
 // หน้าที่ของไฟล์นี้ แสดงความคืบหน้าการตรวจ รายการไฟล์ และผลที่ใช้ประกอบการพิจารณา
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Swal from "sweetalert2";
 import { controlAiReview, fetchLatestAiReview } from "../../lib/adminApi";
+import { followCheck } from "../../lib/aiFindings";
+import { aiProgress, timeLeftText } from "../../lib/aiProgress";
 import { fetchReports, FORM_TITLES } from "../../lib/reports";
 
 const OVERALL = {
@@ -19,7 +21,8 @@ const VERDICT = {
 const time = value => (value ? new Date(value).toLocaleString("en-GB") : "");
 
 const ago = value => {
-  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60000));
+  // the review function stores the time of a file as milliseconds, other times arrive as ISO text: new Date takes both
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 60000));
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes} min ago`;
   return `${Math.round(minutes / 60)} h ago`;
@@ -28,11 +31,10 @@ const ago = value => {
 // The state of the check at a glance, with the buttons that fit it. The check itself runs in the background; these buttons only
 // start it, or take it up again when nothing is working on it.
 // แยกสถานะที่เก็บในฐานข้อมูลออกจากคำขอที่หน้าเว็บกำลังรอ เพื่อแสดงปุ่มพัก ทำต่อ หรือหยุดให้ตรงกับงานปัจจุบัน
-function ControlBar({ review, workerActive, canRun, checking, batchRunning, onRun, appId, onChanged }) {
+function ControlBar({ review, fileCount, workerActive, canRun, checking, batchRunning, onRun, appId, onChanged }) {
   const [controlling, setControlling] = useState(false);
   const [problem, setProblem] = useState("");
-  const total = review?.result?.total ?? 0;
-  const done = review?.result?.documents?.length ?? 0;
+  const { total, checked, remaining, msLeft, formsRead, readingForms } = aiProgress(review, fileCount);
   const running = review?.status === "running" || review?.status === "queued";
   const finished = review?.status === "done";
   const failed = review?.status === "failed";
@@ -52,7 +54,7 @@ function ControlBar({ review, workerActive, canRun, checking, batchRunning, onRu
     label = "Paused";
     tone = "waiting";
   } else if (busy || (running && workerActive)) {
-    label = "Checking documents";
+    label = !readingForms ? "Checking documents" : formsRead >= 6 ? "Writing the report" : "Reading the form answers";
     tone = "busy";
   } else if (running) {
     label = "Waiting to continue";
@@ -67,14 +69,15 @@ function ControlBar({ review, workerActive, canRun, checking, batchRunning, onRu
       const answer = await Swal.fire({
         icon: "question",
         title: "Check this application again?",
-        text: "Files that have not changed since the last check keep their result. The others are checked again, and a new report draft is made.",
+        text: "Every file and every form is read again, so it takes as long as the first check. A new report draft is made; the earlier ones are kept.",
         showCancelButton: true,
         confirmButtonText: "Check again",
         confirmButtonColor: "#0b6b3a",
       });
       if (!answer.isConfirmed) return;
     }
-    onRun();
+    // a finished check is repeated only on this confirmation; "Start again" after a repeat that failed asks the same way
+    onRun(finished || failed ? review.id : undefined);
   }
 
   const buttonText = busy ? "Checking…" : paused ? "Resume" : running ? "Resume the check" : finished ? "Check again" : failed ? "Start again" : "Run AI check";
@@ -114,7 +117,9 @@ function ControlBar({ review, workerActive, canRun, checking, batchRunning, onRu
           {running || busy ? (
             <span>
               {" "}
-              · {done} of {total || "?"} files checked
+              · {checked} of {total || "?"} files checked
+              {readingForms ? ` · ${formsRead} of 6 forms read` : total ? ` · ${remaining} remaining` : ""}
+              {remaining > 0 && busy ? ` · ${timeLeftText(msLeft)}` : ""}
             </span>
           ) : null}
         </div>
@@ -139,8 +144,8 @@ function ControlBar({ review, workerActive, canRun, checking, batchRunning, onRu
         )}
       </div>
       {(running || busy) && total > 0 && (
-        <div className="ai-control-bar" aria-label={`${done} of ${total} files checked`}>
-          <span style={{ width: `${Math.min(100, Math.round((done / total) * 100))}%` }} />
+        <div className="ai-control-bar" aria-label={`${checked} of ${total} files checked, ${remaining} remaining`}>
+          <span style={{ width: `${Math.min(100, Math.round((checked / total) * 100))}%` }} />
         </div>
       )}
       <div className="ai-control-meta">
@@ -237,7 +242,7 @@ function FileList({ app, review }) {
         <span>⚠️ {counts.attention} to look at</span>
         <span>❌ {counts.problem} problem</span>
         <span>🛑 {counts.failed} not read</span>
-        <span>⏳ {Math.max(0, files.length - results.length)} not checked yet</span>
+        <span>⏳ {Math.max(0, files.length - results.length - Object.keys(review?.result?.buffered ?? {}).length)} remaining</span>
       </div>
       {[1, 2, 3, 4, 5, 6].map(no => {
         const list = files.map((file, index) => ({ ...file, index })).filter(file => file.form === no);
@@ -246,7 +251,7 @@ function FileList({ app, review }) {
           <div className="ai-files-group" key={no}>
             <div className="ai-files-title">{FORM_TITLES[no - 1] ?? `Form ${no}`}</div>
             {list.map(file => {
-              const doc = results[file.index];
+              const doc = results[file.index] ?? review?.result?.buffered?.[file.index];
               let icon = "⏳";
               let text = "Waiting";
               let tone = "wait";
@@ -292,6 +297,11 @@ function Document({ doc }) {
         {verdict.icon} {doc.label}
         <span style={{ fontWeight: 400, color: "var(--text-muted)" }}> · {doc.file}</span>
       </div>
+      {doc.pages > 0 && (
+        <p style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
+          Pages read: {doc.pagesRead} of {doc.pages}{doc.pagesNotRead ? ` (not read: ${doc.pagesNotRead})` : ""}
+        </p>
+      )}
       {doc.note && <p style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>{doc.note}</p>}
       {doc.issues?.length > 0 && (
         <ul style={{ margin: "0 0 6px 18px", fontSize: "0.85rem" }}>
@@ -371,12 +381,29 @@ function Result({ result }) {
                     <li key={`${item.title}-${item.detail}`}>
                       {item.title}
                       {item.detail ? ` — ${item.detail}` : ""}
+                      {item.source === "read" ? " (from reading the form with its files — confirm in the file; not put into the report drafts)" : ""}
                     </li>
                   ))}
                 </ul>
               </div>
             );
           })}
+        </>
+      )}
+
+      {result.formReads?.length > 0 && (
+        <>
+          <div className="modal-section-title">Each form read with its files</div>
+          {result.formReads.map(read => (
+            <div className="detail-entry" key={read.form}>
+              <div className="detail-entry-title">
+                {read.failed ? "⚠️" : read.points.length ? "❌" : "✅"} {FORM_TITLES[read.form - 1] ?? `Form ${read.form}`}
+              </div>
+              <p style={{ margin: "0 0 6px", fontSize: "0.85rem" }}>
+                {read.failed ? read.note : `${read.summary} (${read.answers} answers, ${read.files} files; ${read.points.length} point(s) listed under Form answers)`}
+              </p>
+            </div>
+          ))}
         </>
       )}
 
@@ -388,11 +415,15 @@ function Result({ result }) {
   );
 }
 
-export default function AdminAiCheck({ app, checking, batchRunning, resultMessage, onResume, onOpenReport, onReturn, onLoaded }) {
+export default function AdminAiCheck({ app, checking, batchRunning, queued, resultMessage, onResume, onOpenReport, onReturn, onLoaded }) {
   const [state, setState] = useState({ loading: true, review: null, unavailable: false, reports: [] });
   const [tick, setTick] = useState(0);
   const { review, unavailable, loading, reports } = state;
   const running = review?.status === "running" || review?.status === "queued";
+  // a check that finishes while this panel is open takes the administrator to its report draft
+  const watch = useRef(null);
+  const queuedNow = useRef(queued);
+  queuedNow.current = queued;
 
   useEffect(() => {
     let active = true;
@@ -403,6 +434,9 @@ export default function AdminAiCheck({ app, checking, batchRunning, resultMessag
       if (!active) return;
       setState({ loading: false, review, unavailable, reports });
       onLoaded?.(review ?? null);
+      const next = followCheck(watch.current, review, reports, queuedNow.current);
+      watch.current = next.watch;
+      if (next.open) onOpenReport(next.open);
     }
     load();
     const timer = checking || running ? setInterval(load, 4000) : null;
@@ -429,7 +463,7 @@ export default function AdminAiCheck({ app, checking, batchRunning, resultMessag
         only gives suggestions with evidence; the reviewer makes the decision.
       </p>
 
-      {!loading && <ControlBar review={review} workerActive={workerActive} canRun={Boolean(onResume)} checking={checking} batchRunning={batchRunning} onRun={onResume} appId={app.id} onChanged={() => setTick(value => value + 1)} />}
+      {!loading && <ControlBar review={review} fileCount={[1, 2, 3, 4, 5, 6].reduce((sum, no) => sum + (app.data?.[`f${no}`]?.uploads?.length ?? 0), 0)} workerActive={workerActive} canRun={Boolean(onResume)} checking={checking} batchRunning={batchRunning} onRun={onResume} appId={app.id} onChanged={() => setTick(value => value + 1)} />}
 
       {!loading && review && <FileList app={app} review={review} />}
 

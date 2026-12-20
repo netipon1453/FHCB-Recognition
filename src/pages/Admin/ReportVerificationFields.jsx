@@ -1,6 +1,6 @@
 // หน้าที่ของไฟล์นี้ รับรายละเอียดการประเมินที่จะแสดงในรายงาน
 import { assessmentScore, PART_B_GROUPS, PART_C_SECTIONS, REVIEW_STATUSES, SCORE_CRITERIA, SCORE_SECTIONS } from "../../lib/reportVerification";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { cicotReviewRows } from "../../lib/reportCicot";
 
 function Field({ label, value, onChange, multiline, ...props }) {
@@ -36,17 +36,29 @@ function ReportSection({ title, count, open, children }) {
 
 export default function ReportVerificationFields({ value, onChange, disabled, openByDefault, showReview }) {
   const data = value ?? {};
+  // rows marked Complete need no work, so they are folded away until asked for
+  const [showComplete, setShowComplete] = useState(false);
   const set = (key, next) => onChange({ ...data, [key]: next });
   const field = (key, label, options = {}) => (
     <Field label={label} value={data[key]} onChange={next => set(key, next)} disabled={disabled} {...options} />
   );
 
-  function rows(key, label, addLabel, empty, render) {
+  function rows(key, label, addLabel, empty, render, folded = () => false) {
     const list = data[key] ?? [];
+    const hidden = list.filter(folded).length;
     return (
       <section style={{ margin: "16px 0" }}>
         <h4 style={{ margin: "0 0 8px" }}>{label}</h4>
+        {hidden > 0 && (
+          <p className="report-fold-note">
+            {showComplete ? `Showing all ${list.length} items.` : `Showing the ${list.length - hidden} item(s) that need attention; ${hidden} marked Complete are hidden.`}{" "}
+            <button type="button" className="topbar-btn ghost" onClick={() => setShowComplete(!showComplete)}>
+              {showComplete ? "Hide complete items" : `Show all ${list.length}`}
+            </button>
+          </p>
+        )}
         {list.map((row, index) => {
+          if (!showComplete && folded(row)) return null;
           const change = (key, next) => setRow({ ...row, [key]: next });
           const setRow = next => set(key, list.map((entry, i) => i === index ? next : entry));
           const cell = (key, label, options = {}) => (
@@ -107,7 +119,7 @@ export default function ReportVerificationFields({ value, onChange, disabled, op
               </label>
               {cell("finding", "Finding", { multiline: true })}
             </>
-          ))}
+          ), row => row.status === "Complete")}
         </ReportSection>
         <ReportSection title="Part B — Documents to be requested" count={data.requests?.length}>
           {field("requestIntro", "Part B introduction", { multiline: true })}

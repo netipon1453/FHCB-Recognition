@@ -1,5 +1,6 @@
 // หน้าที่ของไฟล์นี้ จัดแท็บรายละเอียดใบสมัครและเชื่อมผลตรวจเข้ากับการตัดสินของแอดมิน
 import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   AuditTab,
   Form1Tab,
@@ -23,7 +24,7 @@ import AdminNotes from "./AdminNotes";
 import AdminOnsite from "./AdminOnsite";
 import OwnerBar from "./OwnerBar";
 import { Badge } from "./AdminParts";
-import { FORM_TITLES } from "../../lib/reports";
+import { FORM_TITLES, fetchReports } from "../../lib/reports";
 import { DecisionPanel, StageStepper } from "./ReviewPanels";
 
 // The review of the forms, the AI check of the documents, the on-site visit, and everything kept about the application.
@@ -292,7 +293,7 @@ function FormsWorkspace({ app, aiReview, reviews, changeReview, okCount, flagged
   );
 }
 
-export default function AdminApplication({ app, onBack, onStatus, onChanged, bell, aiChecking, aiBatchRunning, aiResult, onResumeAi, team, myId }) {
+export default function AdminApplication({ app, onBack, onStatus, onChanged, bell, aiChecking, aiBatchRunning, aiQueued, aiResult, onResumeAi, team, myId }) {
   // The latest AI check of this application: read when the page opens, and kept up to date by the AI panel while it is on screen.
   const [aiReview, setAiReview] = useState(null);
   useEffect(() => {
@@ -327,6 +328,26 @@ export default function AdminApplication({ app, onBack, onStatus, onChanged, bel
     setReportId(id);
     showSection("report");
   }
+  // opened from the "AI check finished" notification: go straight to the report draft of that check
+  const location = useLocation();
+  const navigate = useNavigate();
+  const wantedReview = location.state?.aiReport;
+  useEffect(() => {
+    if (!wantedReview) return;
+    let cancelled = false;
+    fetchReports(app.id).then(({ reports }) => {
+      if (cancelled) return;
+      const overall = reports.find(report => report.verification?.aiReviewId === wantedReview && !report.verification.aiFormNumber);
+      if (overall) openReport(overall.id);
+      else setTab("ai");
+      // used once: reloading the page must not jump again
+      navigate(location.pathname, { replace: true, state: null });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [location.key]);
+
   useEffect(() => {
     if (tab !== "history" || !section) return;
     detailBody.current?.querySelector(`#section-${section}`)?.scrollIntoView({ block: "start" });
@@ -426,6 +447,7 @@ export default function AdminApplication({ app, onBack, onStatus, onChanged, bel
               app={app}
               checking={aiChecking}
               batchRunning={aiBatchRunning}
+              queued={aiQueued}
               resultMessage={aiResult?.message}
               onLoaded={setAiReview}
               onResume={isPendingReview(app.status) ? onResumeAi : undefined}

@@ -2,7 +2,7 @@
 // Run with: npm test   (no network, no database)
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { aiFindingsByForm, aiPassed, aiSummary } from "../src/lib/aiFindings.js";
+import { aiFindingsByForm, aiPassed, aiSummary, followCheck } from "../src/lib/aiFindings.js";
 
 const review = {
   status: "done",
@@ -69,5 +69,24 @@ describe("aiSummary", () => {
     assert.equal(aiSummary({ status: "failed" }).tone, "failed");
     assert.equal(aiSummary(review).text, "4 point(s) to look at");
     assert.equal(aiSummary({ status: "done", result: {} }).tone, "done");
+  });
+});
+
+describe("following a check to its report", () => {
+  const running = { id: "r1", status: "running" };
+  const done = { id: "r1", status: "done" };
+  const reports = [{ id: "form", verification: { aiReviewId: "r1", aiFormNumber: 2 } }, { id: "overall", verification: { aiReviewId: "r1" } }];
+
+  test("opens the overall draft once, when the watched check finishes", () => {
+    const seen = followCheck(null, running, []);
+    const finished = followCheck(seen.watch, done, reports);
+    assert.equal(finished.open, "overall");
+    assert.equal(followCheck(finished.watch, done, reports).open, null);
+  });
+
+  test("stays where it is for a check already finished, one of a queue, or one that failed", () => {
+    assert.equal(followCheck(null, done, reports).open, null);
+    assert.equal(followCheck(followCheck(null, running, [], true).watch, done, reports).open, null);
+    assert.equal(followCheck(followCheck(null, running, []).watch, { id: "r1", status: "failed" }, reports).open, null);
   });
 });

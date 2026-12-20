@@ -39,12 +39,16 @@ export const setAdminName = (userId, name) => call("admin_set_name", { p_user: u
 export const removeAdmin = userId => call("admin_remove", { p_user: userId });
 
 export async function fetchAssignments() {
-  const { data, error } = await supabase.from("application_assignments").select("application_id, admin_id");
+  const { data, error } = await supabase.from("application_assignments").select("application_id, admin_id, assigned_at");
   if (error) {
     console.warn("Assignments unavailable:", error.message);
-    return { assignments: {}, unavailable: true };
+    return { assignments: {}, since: {}, unavailable: true };
   }
-  return { assignments: Object.fromEntries(data.map(row => [row.application_id, row.admin_id])), unavailable: false };
+  return {
+    assignments: Object.fromEntries(data.map(row => [row.application_id, row.admin_id])),
+    since: Object.fromEntries(data.map(row => [row.application_id, row.assigned_at])),
+    unavailable: false,
+  };
 }
 
 // The owner as it is stored now, not as the screen shows it. null: nobody, or it cannot be read.

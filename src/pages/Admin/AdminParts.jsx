@@ -1,5 +1,6 @@
 // หน้าที่ของไฟล์นี้ รวมองค์ประกอบแสดงข้อมูลที่หลายหน้าของแอดมินใช้ร่วมกัน
-import { STATUS_LABEL } from "../../lib/adminApi";
+import { isPendingReview, STATUS_LABEL } from "../../lib/adminApi";
+import AiStageTag, { useAiReviews } from "./AiStageTag";
 import { onsiteStage } from "../../lib/onsite";
 import { bucketOf } from "../../lib/workQueue";
 
@@ -96,6 +97,7 @@ export function ProgressRow({ label, value, total, color, thin, display = value 
 }
 
 export function AppTable({ apps, onView, empty = "No applications found", showOwners = false, myId }) {
+  const aiReviews = useAiReviews(apps.filter(app => isPendingReview(app.status)).map(app => app.id));
   return (
     <div className="tbl-wrap">
       <table>
@@ -154,6 +156,7 @@ export function AppTable({ apps, onView, empty = "No applications found", showOw
                 <td>
                   <Badge status={app.status} />
                   <OnsiteStage app={app} />
+                  <AiStageTag app={app} review={aiReviews[app.id]} />
                 </td>
                 <td>
                   <ViewApplicationButton app={app} onView={onView} label={bucketOf(app, onsiteStage) === "action" ? "Review" : "View"} />

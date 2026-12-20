@@ -7,12 +7,20 @@ export function aiBatchCandidates(apps) {
   return apps.filter(app => isPendingReview(app.status));
 }
 
-export async function checkApplicationForBatch(app, onProgress) {
+export async function checkApplicationForBatch(app, onProgress, { after, retry } = {}) {
+  let repeatOf = after;
+  // trying a broken-off check again also works when it was a repeat of a completed one
+  if (retry) {
+    const { review } = await fetchLatestAiReview(app.id);
+    if (review?.status === "failed") repeatOf = review.id;
+  }
   let outcome;
   let hiccups = 0;
   const stalled = createStallWatch();
   do {
-    outcome = await runAiReview(app.id);
+    outcome = await runAiReview(app.id, repeatOf);
+    // sent only until the service has answered: from then on the new check exists, and if it is stopped it must stay stopped
+    if (!(outcome.state === "error" && outcome.retryable)) repeatOf = undefined;
     // A call that was cut off (the service closes a long request, or the connection dropped) is not the end of the check: what was
     // already checked is saved, so ask again a few times before giving up.
     if (outcome.state === "error" && outcome.retryable && hiccups < 5) {
@@ -36,7 +44,7 @@ export async function checkApplicationForBatch(app, onProgress) {
         await controlAiReview(app.id, "pause");
         return {
           state: "failed",
-          message: `No progress for ${STALL_MS / 60000} minutes (stopped at ${savedFiles(review)} of ${review.result?.total ?? "?"} files), so the check was paused. See the ai-review log in Supabase, then press Resume in the AI Check tab.`,
+          message: `No progress for ${STALL_MS / 60000} minutes (stopped at ${Math.min(savedFiles(review), review.result?.total ?? Infinity)} of ${review.result?.total ?? "?"} files), so the check was paused. See the ai-review log in Supabase, then press Resume in the AI Check tab.`,
         };
       }
     }

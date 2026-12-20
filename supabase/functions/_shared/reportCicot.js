@@ -7,27 +7,38 @@
 // it has to be checked by hand and is never guessed.
 
 export const CICOT_ITEMS = [
-  { document: "Organization profile / information / structure / roles / office pictures", fields: ["otherDocuments"] },
-  { document: "Organization President / Chairman — CV / qualification", fields: ["president."], people: "president" },
-  { document: "Halal President / Chairman — CV / qualification / passport or ID", fields: ["overallInCharge."], people: "overallInCharge" },
+  { document: "Organization profile / information / structure / roles / office pictures", fields: ["otherDocuments"], form: 5 },
+  { document: "Organization President / Chairman — CV / qualification", fields: ["president."], people: "president", form: 6 },
+  { document: "Halal President / Chairman — CV / qualification / passport or ID", fields: ["overallInCharge."], people: "overallInCharge", form: 6 },
   { document: "Halal Management Committee members — CV / qualification", fields: [] },
-  { document: "Halal Auditors — CV / qualification", fields: ["halalAuditors.", "technicalAuditors."], people: ["halalAuditors", "technicalAuditors"] },
-  { document: "Syariah Advisory Board members — CV / qualification", fields: ["shariahAdvisoryBoard.", "shariahAuditors."], people: ["shariahAdvisoryBoard", "shariahAuditors"] },
-  { document: "Registration certificate for legal entity (in English)", fields: ["registration-certificate"] },
-  { document: "Letters of recognition from other Halal certification bodies", fields: ["other-country-recognition"] },
-  { document: "Information on types of Halal certification schemes", fields: ["fhcb-processes"] },
-  { document: "Standards / guidelines on Halal meat and poultry", fields: ["halal-regulation-file"] },
-  { document: "Standards / guidelines on Halal processed food", fields: ["halal-regulation-file"] },
-  { document: "Sample Halal application form", fields: ["HalalApplicationFormClient"] },
-  { document: "Sample Halal certificate, Halal logo", fields: ["officialCertificate", "officialHalalLogo", "application-logo"] },
-  { document: "Any international standards training", fields: ["international-standards"] },
+  { document: "Halal Auditors — CV / qualification", fields: ["halalAuditors.", "technicalAuditors."], people: ["halalAuditors", "technicalAuditors"], form: 6 },
+  { document: "Syariah Advisory Board members — CV / qualification", fields: ["shariahAdvisoryBoard.", "shariahAuditors."], people: ["shariahAdvisoryBoard", "shariahAuditors"], form: 6 },
+  { document: "Registration certificate for legal entity (in English)", fields: ["registration-certificate"], form: 2 },
+  { document: "Letters of recognition from other Halal certification bodies", fields: ["other-country-recognition"], form: 3 },
+  { document: "Information on types of Halal certification schemes", fields: ["fhcb-processes"], form: 4 },
+  { document: "Standards / guidelines on Halal meat and poultry", fields: ["halal-regulation-file"], form: 4 },
+  { document: "Standards / guidelines on Halal processed food", fields: ["halal-regulation-file"], form: 4 },
+  { document: "Sample Halal application form", fields: ["HalalApplicationFormClient"], form: 5 },
+  { document: "Sample Halal certificate, Halal logo", fields: ["officialCertificate", "officialHalalLogo", "application-logo"], form: 5 },
+  { document: "Any international standards training", fields: ["international-standards"], form: 3 },
   { document: "Scope of certification to the client", fields: [] },
-  { document: "Data of the certificates issued to clients", fields: ["Attach-Halal-certificate-proof"] },
+  { document: "Data of the certificates issued to clients", fields: ["Attach-Halal-certificate-proof"], form: 3 },
   { document: "Sample of Halal shipment", fields: [] },
   { document: "Any social activities to help the Muslim society", fields: [] },
-  { document: "SOP of Halal certification management", fields: ["sop-approval", "certification-process"] },
-  { document: "Quality Manual of the HCB", fields: ["certification-process"] },
+  { document: "SOP of Halal certification management", fields: ["sop-approval", "certification-process"], form: 4 },
+  { document: "Quality Manual of the HCB", fields: ["certification-process"], form: 4 },
 ];
+
+// Europe-wide recognition goes from Form 1 straight to payment (Payment page and create-charge). The forms that were left empty on
+// that route were never asked for, so nothing in them counts as missing. "forms" is [Form 1 answers, … Form 6 answers].
+const answered = form => Boolean(form && Object.keys(form).length);
+export function skippedForms(forms) {
+  if (forms?.[0]?.europeWideRecognition !== true || answered(forms[5])) return [];
+  return [2, 3, 4, 5, 6].filter(no => !answered(forms[no - 1]));
+}
+export const appForms = app => [1, 2, 3, 4, 5, 6].map(no => app.data?.[`f${no}`]);
+export const NOT_ASKED = "Not asked for on the Europe-wide recognition route";
+export const notAskedRows = rows => rows.filter(row => String(row.finding ?? "").startsWith(NOT_ASKED));
 
 export const cicotReviewRows = () => CICOT_ITEMS.map(item => ({ document: item.document, file: "", status: "", finding: "" }));
 
@@ -61,6 +72,7 @@ export function personnelGaps(app) {
       const have = new Set(docs.filter(doc => doc.field.startsWith(prefix)).map(doc => doc.field.slice(prefix.length)));
       return {
         section,
+        prefix,
         role,
         name: clean(person.fullName) || `${role} ${index + 1}`,
         missing: Object.entries(PERSON_EVIDENCE).filter(([file]) => !have.has(file)).map(([, label]) => label),
@@ -76,6 +88,7 @@ export function buildPartA(app, aiReview) {
   const results = aiReview?.status === "done" ? (aiReview.result?.documents ?? []) : [];
   const resultByFile = new Map(results.map(result => [result.file, result]));
   const gaps = personnelGaps(app);
+  const skipped = skippedForms(appForms(app));
 
   return CICOT_ITEMS.map(item => {
     const files = docs.filter(doc => item.fields.some(pattern => matches(doc.field, pattern)));
@@ -83,6 +96,11 @@ export function buildPartA(app, aiReview) {
 
     if (!item.fields.length) {
       return { ...base, status: "", finding: "The application form has no upload for this document. Check it by hand against the submission." };
+    }
+
+    // the organisation logo of Form 1 is not the sample certificate this item asks for
+    if (skipped.includes(item.form) && files.every(doc => doc.field === "application-logo")) {
+      return { ...base, status: "", finding: `${NOT_ASKED}: the application goes from Form 1 to payment without Form ${item.form}. Request it if it is needed.` };
     }
 
     const wanted = [item.people].flat().filter(Boolean);
@@ -94,7 +112,9 @@ export function buildPartA(app, aiReview) {
       return { ...base, status: "Not met", finding: "No file was uploaded for this document." };
     }
 
-    const found = files.map(doc => resultByFile.get(doc.name)).filter(Boolean);
+    // a file with a serious fault comes first, so its finding leads the row
+    const found = files.map(doc => resultByFile.get(doc.name)).filter(Boolean)
+      .sort((a, b) => Number(b.verdict === "problem") - Number(a.verdict === "problem"));
     const problems = found.filter(result => result.readable && result.verdict === "problem");
     const unread = found.filter(result => !result.readable).length;
     const issues = found.flatMap(result => (result.readable ? (result.issues ?? []) : []));
@@ -102,17 +122,40 @@ export function buildPartA(app, aiReview) {
 
     const incomplete = people.filter(person => person.missing.length);
     if (incomplete.length) notes.push(incomplete.map(person => `${person.name}: no ${person.missing.join(", ")}`).join("; "));
-    if (issues.length) notes.push(...issues.slice(0, 4));
+    if (issues.length) notes.push(...new Set(issues));
     if (unread) notes.push(`${unread} file(s) could not be read clearly. Please send a clearer copy.`);
     if (!found.length && files.length) notes.push("These files have not been reviewed yet.");
 
     let status = "Complete";
     if (problems.length) status = "Not met";
-    else if (notes.length) status = unread || (!found.length && files.length) ? "" : "Partial";
+    // nothing found wrong, only something left to confirm: neither complete nor to be corrected
+    else if (notes.length) status = unread || (!found.length && files.length) || notes.every(isReviewerNote) ? "" : "Partial";
     if (people.length && incomplete.length === people.length) status = "Not met";
-    return { ...base, status, finding: notes.join("\n") || "Supplied. Nothing to correct." };
+    return { ...base, status, finding: reviewerNotesLast(notes).map(reportWording).join("\n") || "Supplied. Nothing to correct." };
   });
 }
+
+// Notes about how far a file could be examined. They are work for the reviewer, never something the applicant has to correct.
+const REVIEWER_ONLY = [
+  /^Text was read from an image by AI/,
+  /^This is an image file; its content has to be confirmed/,
+  /^Only \d+ of \d+ pages of this document were read/,
+  /^This document may have been only partly read/,
+  /^Could not read .*please check it by hand/i,
+];
+export const isReviewerNote = text => REVIEWER_ONLY.some(pattern => pattern.test(String(text ?? "").trim()));
+export const applicantIssues = issues => (issues ?? []).filter(issue => !isReviewerNote(issue));
+// The orders to the reviewer at the end of a note are left out of the tables of a report, which the applicant reads too.
+const REVIEWER_ORDERS = /\s*(?:Set OLLAMA_VISION_MODEL[^.]*\.|Check it by hand\.|Review (?:the original|this file) manually\.?)/g;
+export const reportWording = text => String(text ?? "").replace(REVIEWER_ORDERS, "").trim();
+// what is wrong leads; what the reviewer still has to confirm comes after it
+export const reviewerNotesLast = lines => [...lines].sort((a, b) => Number(isReviewerNote(a)) - Number(isReviewerNote(b)));
+
+// Every finding about one document in one sentence. None is left out: what is not listed here is not asked of the applicant.
+export const askText = lines => {
+  const parts = [...new Set(lines.flatMap(line => String(line ?? "").split("\n")).filter(line => !isReviewerNote(line)).map(line => reportWording(line).replace(/[.;]+$/, "")).filter(Boolean))];
+  return parts.length ? `${parts.join("; ")}.` : "";
+};
 
 // Part B: what the FHCB has to supply, grouped by the reason.
 export function buildRequests(app, partA, missingDocuments = []) {
@@ -137,7 +180,7 @@ export function buildRequests(app, partA, missingDocuments = []) {
   if (toCorrect.length) {
     groups.push({
       title: "Documents to correct or complete",
-      text: toCorrect.map(row => `${row.document}: ${row.finding.split("\n").filter(Boolean).slice(0, 2).join(" ")}`).join("\n"),
+      text: toCorrect.map(row => `${row.document}: ${askText([row.finding])}`).join("\n"),
     });
   }
   return groups;
@@ -198,7 +241,9 @@ export function buildPartC(app, aiReview) {
   });
 
   // answers written in the six forms that the AI check found wrong or incomplete (plain rules in the check, not the model)
-  const answers = aiReview?.status === "done" ? (aiReview.result?.forms ?? []) : [];
+  // a check saved before the route was known to it may still call a form of the Europe-wide route unanswered
+  const skipped = skippedForms(appForms(app));
+  const answers = (aiReview?.status === "done" ? (aiReview.result?.forms ?? []) : []).filter(item => item.source !== "read" && !(skipped.includes(item.form) && item.title === `Form ${item.form} has no saved answers`));
   if (answers.length) {
     sections.push({
       title: "Answers in the application forms",
@@ -209,7 +254,7 @@ export function buildPartC(app, aiReview) {
   }
 
   const documents = aiReview?.status === "done" ? (aiReview.result?.documents ?? []) : [];
-  const fromAi = documents.filter(doc => doc.readable && doc.issues?.length).flatMap(doc => doc.issues.map(issue => [doc.label, issue]));
+  const fromAi = documents.filter(doc => doc.readable).flatMap(doc => applicantIssues(doc.issues).map(issue => [doc.label, reportWording(issue)]));
   if (fromAi.length) {
     sections.push({
       title: "Documents that do not match the application form",
@@ -233,7 +278,7 @@ export function buildConclusion(partA, requests, sectionsC, coverage, detailCoun
   } else {
     const notMet = count("Not met");
     lines.push(`The document review found ${notMet} required item${notMet === 1 ? "" : "s"} not met and ${count("Partial")} partially met${detailCount ? `, with ${detailCount} detail inconsistenc${detailCount === 1 ? "y" : "ies"} to explain` : ""}.`);
-    lines.push("Please address the findings listed in Part B through the CICOT FHCB Recognition System. The submission will be reviewed again after the requested updates are received.");
+    lines.push(`Please address the findings listed in ${requests.length ? "Part B" : "this report"} through the CICOT FHCB Recognition System. The submission will be reviewed again after the requested updates are received.`);
   }
   const byHand = partA.filter(row => !row.status).length;
   const unreadable = coverage?.unreadable ?? 0;
@@ -262,11 +307,24 @@ export function buildSummary(partA, requests, sectionsC, coverage) {
 const STATUS_SCORE = { Complete: 1, Partial: 0.5, "Not met": 0 };
 const pct = value => Math.round(value * 1000) / 10;
 
-export function buildScore(app, partA) {
+// What the AI check saw in an uploaded certificate: 0 = it is another kind of document, 0.5 = that could not be confirmed,
+// 1 = it is the document asked for, or the file has not been checked (then only its presence counts).
+function certificateValue(doc, results) {
+  const found = results.find(item => item.file === doc.name && item.field === doc.field) ?? results.find(item => item.file === doc.name && !item.field);
+  if (!found) return 1;
+  const says = pattern => (found.issues ?? []).some(issue => pattern.test(issue));
+  if (found.kind === "no" || says(/^The document is ".*", not a /)) return 0;
+  if (!found.readable || found.kind === "unclear" || says(/^Could not confirm that this is /)) return 0.5;
+  return 1;
+}
+
+export function buildScore(app, partA, aiReview) {
   const docs = app.docs ?? [];
   const people = personnelGaps(app);
-  const has = (person, file) => docs.some(doc => doc.field.startsWith(`${person.section}.`) && doc.field.endsWith(`.${file}`) && !person.missing.includes(PERSON_EVIDENCE[file]));
-  const sectionRows = (sections, file) => people.filter(person => sections.includes(person.section)).map(person => !person.missing.includes(PERSON_EVIDENCE[file]));
+  const results = aiReview?.status === "done" ? (aiReview.result?.documents ?? []) : [];
+  // for each person of these sections: the best of the files uploaded as this certificate, 0 when there is none
+  const sectionRows = (sections, file) => people.filter(person => sections.includes(person.section)).map(person =>
+    Math.max(0, ...docs.filter(doc => doc.field === `${person.prefix}${file}`).map(doc => certificateValue(doc, results))));
 
   // D.1 each of the 20 items scored 0 to 1; an item that has to be checked by hand is left out of the average
   const scored = partA.filter(row => row.status in STATUS_SCORE);
@@ -281,7 +339,7 @@ export function buildScore(app, partA) {
     ["Leadership (President, Overall In-Charge)", 20, ["president", "overallInCharge"]],
   ].map(([name, weight, sections]) => {
     const flags = sectionRows(sections, "educationCertificates");
-    return { name, weight, count: flags.length, score: flags.length ? flags.filter(Boolean).length / flags.length : null };
+    return { name, weight, count: flags.length, score: flags.length ? flags.reduce((sum, value) => sum + value, 0) / flags.length : null };
   });
   const assessed = groups.filter(group => group.score !== null);
   const weightSum = assessed.reduce((sum, group) => sum + group.weight, 0);
@@ -290,7 +348,8 @@ export function buildScore(app, partA) {
 
   // D.3 training certificates held by the audit personnel
   const training = sectionRows(["technicalAuditors", "halalAuditors", "shariahAuditors", "shariahAdvisoryBoard"], "trainingCertificates");
-  const trainingScore = training.length ? training.filter(Boolean).length / training.length : null;
+  const trainingScore = training.length ? training.reduce((sum, value) => sum + value, 0) / training.length : null;
+  const other = training.filter(value => value === 0.5).length;
 
   const round = value => (value === null ? "" : Math.round(value * 1000) / 10);
   return {
@@ -303,8 +362,8 @@ export function buildScore(app, partA) {
     scoreIntro: "Criteria 1 to 3 were worked out from the application by a fixed rule, shown below. Criterion 4 (internal consistency) is the reviewer's judgement and must be entered before the report is sent. Deductions the reference report makes for reviewer judgement (for example the employer named on a training certificate) are not applied here.",
     scoreDetails: [
       { title: "Completeness of documentation", text: `Each of the 20 required items is scored 0 to 1 (Complete 1, Partial 0.5, Not met 0). ${partA.length - scored.length} item(s) that have to be checked by hand are left out of the average.`, table: d1Table, notes: completeness === null ? "Too few items could be scored (fewer than half). Score this criterion by hand." : `Average: ${pct(completeness)}%.` },
-      { title: "Evidence of educational qualifications", text: "A person scores 1 when an educational certificate was uploaded for them, otherwise 0. Groups that nobody is listed for are left out and the remaining weights are scaled to 100%.", table: d2Table, notes: education === null ? "" : `Weighted result: ${pct(education)}%.` },
-      { title: "Training and professional certificates", text: trainingScore === null ? "Nobody is listed as an auditor or Shariah adviser." : `${training.filter(Boolean).length} of ${training.length} audit and Shariah personnel have a training certificate uploaded.`, table: "", notes: "" },
+      { title: "Evidence of educational qualifications", text: "A person scores 1 for an uploaded educational certificate, 0.5 when the file could not be confirmed to be one, and 0 when none was uploaded or the file is another kind of document. Groups that nobody is listed for are left out and the remaining weights are scaled to 100%.", table: d2Table, notes: education === null ? "" : `Weighted result: ${pct(education)}%.` },
+      { title: "Training and professional certificates", text: trainingScore === null ? "Nobody is listed as an auditor or Shariah adviser." : `${training.filter(value => value === 1).length} of ${training.length} audit and Shariah personnel have a training certificate uploaded${other ? `; for ${other} more the file could not be confirmed to be one and counts half` : ""}. A file that is another kind of document does not count.`, table: "", notes: "" },
       { title: "Internal consistency", text: "Enter a score for each dimension below and an overall score for criterion 4 in the table above. The contradictions found are in Part C.", table: ["Dimension", "Weight", "Score", "Reference"].join("\t") + "\n" + ["Legal identity|20", "Governance and impartiality|20", "Declared personnel against qualifications|15", "Committee documentation|10", "Sample certificates|10", "Technical content (standards, schemes, SOP, application form)|10", "Client data|8", "Document control|7"].map(entry => { const [name, weight] = entry.split("|"); return [name, `${weight}%`, "", ""].join("\t"); }).join("\n"), notes: "" },
     ],
   };

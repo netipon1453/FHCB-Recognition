@@ -1,5 +1,5 @@
 // หน้าที่ของไฟล์นี้ แปลงผลตรวจเป็นร่างรายงานรวมและรายฟอร์ม โดยใช้ข้อมูลเดียวกันทั้งหน้าเว็บและ Edge Function
-import { buildConclusion, buildPartA, buildPartC, buildRequests, buildScore, buildSummary } from "./reportCicot.js";
+import { applicantIssues, askText, reportWording, reviewerNotesLast, appForms, buildConclusion, buildPartA, buildPartC, buildRequests, buildScore, buildSummary, notAskedRows, skippedForms } from "./reportCicot.js";
 
 export const FORM_TITLES = [
   "Form 1 · Organisation and contact",
@@ -59,7 +59,7 @@ const PERSON_FILES = {
   tasCertificate: "TAS 8400-2025 certificate",
 };
 
-const REQUIRED_FORM = {
+export const REQUIRED_FORM = {
   "application-logo": 1,
   "registration-certificate": 2,
   "audit-report": 3,
@@ -97,7 +97,8 @@ export function documentSlots(app) {
 
 export function findMissingDocuments(app) {
   const uploaded = new Set((app.docs || []).map(doc => doc.field));
-  const wanted = REQUIRED_DOCUMENTS.filter(slot => !slot.when || app.data?.[slot.when.form]?.[slot.when.key]);
+  const skipped = skippedForms(appForms(app));
+  const wanted = REQUIRED_DOCUMENTS.filter(slot => !skipped.includes(REQUIRED_FORM[slot.field]) && (!slot.when || app.data?.[slot.when.form]?.[slot.when.key]));
 
   const people = Object.entries(PERSON_SECTIONS).flatMap(([key, title]) =>
     (app.data?.f6?.[key] || []).flatMap((person, index) =>
@@ -200,11 +201,13 @@ export function collectReportInputs(app, aiReview) {
   const slotByLabel = new Map(documentSlots(app).map(slot => [slot.label, slot.field]));
 
   const documents = aiReview?.status === "done" ? (aiReview.result?.documents ?? []) : [];
-  const fromAi = documents
-    .filter(doc => doc.readable && doc.issues?.length)
-    .flatMap(doc => doc.issues.map(issue => ({ kind: "issue", label: doc.label, field: slotByLabel.get(doc.label), text: issue, source: "ai" })));
+  const readable = documents.filter(doc => doc.readable);
+  const fromAi = readable.flatMap(doc =>
+    applicantIssues(doc.issues).map(issue => ({ kind: "issue", label: doc.label, field: slotByLabel.get(doc.label), text: reportWording(issue), source: "ai" })));
+  // what was left for the reviewer to confirm: not put to the applicant, but the documents cannot be called complete over it
+  const toConfirm = readable.reduce((sum, doc) => sum + (doc.issues?.length ?? 0) - applicantIssues(doc.issues).length, 0);
 
-  return { missing, fromAi };
+  return { missing, fromAi, toConfirm };
 }
 
 // How much of the documents the finished AI check could actually read. A check that read nothing found nothing, and must never be
@@ -289,11 +292,17 @@ export function buildExecutiveSummary(partA, sectionsC, coverage, detailCount) {
   const noFile = partA.filter(row => /^(No file was uploaded|Nobody is listed)/.test(row.finding)).length;
   const wrongKind = partA.filter(row => row.status === "Not met" && !/^(No file was uploaded|Nobody is listed)/.test(row.finding)).length;
   const partial = partA.filter(row => row.status === "Partial").length;
-  const sentences = [
-    noFile === 0
-      ? `All ${required} required items have a corresponding file in the folder, so the submission is not missing whole documents in the numerical sense.`
-      : `${required - noFile} of the ${required} required items have a corresponding file in the folder; ${noFile} have no file at all.`,
-  ];
+  const notAsked = notAskedRows(partA).length;
+  // items the application form has no upload for: neither supplied nor missing
+  const byHand = partA.filter(row => !row.status && !row.file && !/^(No file was uploaded|Nobody is listed)/.test(row.finding)).length;
+  const withFile = required - noFile - byHand;
+  const sentences = notAsked
+    ? [`This application follows the Europe-wide recognition route, which goes from Form 1 straight to payment: ${notAsked} of the ${required} required items were not asked for on this route and are left to be decided by hand.${noFile ? ` ${noFile} further item${noFile === 1 ? " has" : "s have"} no file at all.` : ""}`]
+    : [
+        withFile === required
+          ? `All ${required} required items have a corresponding file in the folder, so the submission is not missing whole documents in the numerical sense.`
+          : `${[`${withFile} of the ${required} required items ${withFile === 1 ? "has" : "have"} a corresponding file in the folder`, noFile && `${noFile} ${noFile === 1 ? "has" : "have"} no file at all`, byHand && `${byHand} ${byHand === 1 ? "has" : "have"} no upload in the application form and ${byHand === 1 ? "is" : "are"} to be checked by hand`].filter(Boolean).join("; ")}.`,
+      ];
   if (wrongKind || partial) {
     const parts = [
       wrongKind && `${wrongKind} ${wrongKind === 1 ? "does" : "do"} not actually contain the document that was asked for`,
@@ -332,13 +341,13 @@ export function buildVerification(app, review) {
     outcome: `${plural(partA.filter(row => row.status === "Not met").length, "required item not met", "required items not met")}, ${plural(partA.filter(row => row.status === "Partial").length, "item partially met", "items partially met")}, and ${plural(countDetails(sectionsC), "detail inconsistency", "detail inconsistencies")} identified`,
     summaryPoints: executive.points.join("\n"),
     summaryText: executive.summary,
-    reviewIntro: "Each of the 20 required documents was checked against the files uploaded with the application. A document the application form has no upload for is left for manual review.",
+    reviewIntro: `Each of the 20 required documents was checked against the files uploaded with the application. A document the application form has no upload for is left for manual review.${notAskedRows(partA).length ? " This application follows the Europe-wide recognition route: documents of the forms that route does not use are marked as not asked for." : ""}`,
     review: partA,
     requests,
     inconsistencyIntro: "Found by comparing the application data, each document and the answers in the six forms. Only a few values are compared between documents (registration number, registered name, document number); other contradictions between documents are still to be checked by hand.",
     inconsistencies: sectionsC,
     conclusion: buildConclusion(partA, requests, sectionsC, coverage, countDetails(sectionsC)),
-    ...buildScore(app, partA),
+    ...buildScore(app, partA, review),
   });
 }
 
@@ -356,6 +365,7 @@ export function buildNarrativeFacts(app, verification, coverage) {
     partial: count("Partial"),
     not_met: count("Not met"),
     to_check_by_hand: rows.filter(row => !row.status).length,
+    ...(notAskedRows(rows).length ? { route: "Europe-wide recognition: only Form 1 is asked for", not_asked_on_this_route: notAskedRows(rows).length } : {}),
     files_checked: coverage.total,
     files_unreadable: coverage.unreadable,
     read_nothing: Boolean(coverage.readNone),
@@ -372,10 +382,19 @@ export function buildNarrativeFacts(app, verification, coverage) {
   };
 }
 
+// Puts the written conclusion into the overall draft. The executive summary and its key points stay as built from the tables: they
+// carry counts, which the model has been seen to misread. Returns false and leaves the standard wording when there is no text, or the
+// text says how the review was done.
+export function applyNarrative(draft, written) {
+  if (!written?.conclusion || tellsHowReviewed(written.conclusion)) return false;
+  draft.verification = { ...draft.verification, conclusion: written.conclusion, narrative: "written" };
+  return true;
+}
+
 export function buildOverallAiDraft(app, review) {
   const coverage = aiCoverage(review);
-  const { missing, fromAi } = collectReportInputs(app, review);
-  const draft = buildReportDraft(app, review, missing.length || fromAi.length || coverage.unreadable ? "full" : "complete");
+  const { missing, fromAi, toConfirm } = collectReportInputs(app, review);
+  const draft = buildReportDraft(app, review, missing.length || fromAi.length || toConfirm || coverage.unreadable ? "full" : "complete");
   const verification = buildVerification(app, review);
   // Older installations can still open an AI draft while the verification migration is pending.
   const payload = { ...draft, source: "ai" };
@@ -395,12 +414,13 @@ export function buildOverallAiDraft(app, review) {
 }
 
 // The closing paragraph of one form's report.
-function concludeForm(missing, toCorrect, answers, contradictions, unreadable) {
+function concludeForm(missing, toCorrect, answers, contradictions, unreadable, toConfirm) {
   const open = missing + toCorrect + answers + contradictions;
   const lines = [open
     ? `This form has ${missing} missing document(s), ${toCorrect} document(s) to correct, ${answers} point(s) in its answers and ${contradictions} contradiction(s) to explain. Please correct them in the CICOT FHCB Recognition System.`
     : "The review found nothing to correct in this form."];
   if (unreadable) lines.push(`${unreadable} file(s) could not be read clearly and are still to be reviewed.`);
+  if (toConfirm) lines.push(`${toConfirm} file(s) are still to be confirmed by the reviewer.`);
   return lines.join(" ");
 }
 
@@ -427,16 +447,20 @@ export function buildAiFormDrafts(app, review) {
     const missingHere = missing.filter(slot => (REQUIRED_FORM[slot.field] ?? 6) === formNumber);
     if (!app.forms?.[index] && !checked.length && !uploads.some(upload => upload.formNumber === formNumber)) return [];
     const readable = checked.filter(document => document.readable).length;
-    const answers = (review.result.forms ?? []).filter(item => item.form === formNumber);
+    // points from reading the whole form wait in the check for the reviewer, who adds the ones that hold
+    const answers = (review.result.forms ?? []).filter(item => item.form === formNumber && item.source !== "read");
     const files = new Set(checked.map(document => document.file));
     const crossHere = (review.result.cross ?? []).filter(item => item.points?.some(point => files.has(point.file)));
     const rows = checked.map(document => ({
       document: document.label || document.file,
       file: document.file,
-      status: !document.readable ? "" : document.verdict === "ok" && !document.issues?.length ? "Complete" : "Partial",
-      finding: [document.note, ...(document.issues ?? []), document.evidence].filter(Boolean).join("\n"),
+      status: !document.readable ? "" : document.verdict === "ok" && !document.issues?.length ? "Complete"
+        : document.issues?.length && !applicantIssues(document.issues).length ? "" : "Partial",
+      finding: [document.note, ...reviewerNotesLast(document.issues ?? []), document.evidence].map(reportWording).filter(Boolean).join("\n"),
+      ask: askText([document.note, ...(document.issues ?? [])]) || askText([document.evidence]),
     }));
     const toCorrect = rows.filter(row => row.status === "Partial");
+    const toConfirm = checked.filter((document, at) => document.readable && !rows[at].status).length;
     return [{
       application_id: app.id,
       source: "ai",
@@ -452,12 +476,12 @@ export function buildAiFormDrafts(app, review) {
         reviewIntro: "The files uploaded in this form and the answers written in it were reviewed. A file that could not be read is left for manual review.",
         review: [
           ...answers.map(item => ({ document: "Form answers", file: "", status: "Partial", finding: [item.title, item.detail].filter(Boolean).join("\n") })),
-          ...rows,
+          ...rows.map(({ ask, ...row }) => row),
           ...missingHere.map(slot => ({ document: slot.label, file: "", status: "Not met", finding: "No file was uploaded for this document." })),
         ],
         requests: [
           ...(missingHere.length ? [{ title: "Documents that have not been uploaded", text: missingHere.map(slot => slot.label).join("\n") }] : []),
-          ...(toCorrect.length ? [{ title: "Documents to correct or complete", text: toCorrect.map(row => `${row.document}: ${row.finding.split("\n").filter(Boolean).slice(0, 2).join(" ")}`).join("\n") }] : []),
+          ...(toCorrect.length ? [{ title: "Documents to correct or complete", text: toCorrect.map(row => `${row.document}: ${row.ask}`).join("\n") }] : []),
           ...(answers.length ? [{ title: "Answers in this form to correct", text: answers.map(item => item.detail ? `${item.title} (${item.detail})` : item.title).join("\n") }] : []),
         ],
         inconsistencyIntro: "Contradictions found between the documents of this form and the other documents of the application.",
@@ -467,7 +491,7 @@ export function buildAiFormDrafts(app, review) {
           table: ["Document\tFile\tValue", ...item.points.map(point => `${point.label}\t${point.file}\t${point.value}`)].join("\n"),
           notes: "",
         })),
-        conclusion: concludeForm(missingHere.length, toCorrect.length, answers.length, crossHere.length, checked.length - readable),
+        conclusion: concludeForm(missingHere.length, toCorrect.length, answers.length, crossHere.length, checked.length - readable, toConfirm),
       },
     }];
   });

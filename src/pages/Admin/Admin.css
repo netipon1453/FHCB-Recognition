@@ -1649,6 +1649,8 @@ tbody tr:hover td {
 .admin-bell-tab-count { min-width: 18px; padding: 0 5px; border-radius: 999px; background: #d64545; color: #fff; font-size: .7rem; font-weight: 700; text-align: center; }
 .admin-bell-icon.waiting { background: #fbe9e9; }
 .admin-bell-icon.appointment { background: #ece8fb; }
+.admin-bell-icon.ai { background: #e4f4ea; }
+.admin-bell-icon.ai_failed { background: #fdf1de; }
 .admin-bell-note { margin: 0; padding: 8px 14px; border-top: 1px solid #eef1ef; color: #8a6d00; font-size: .74rem; }
 
 .admin-bell-row { position: relative; }
@@ -1663,6 +1665,9 @@ tbody tr:hover td {
 .owner-bar label { display: flex; align-items: center; gap: 8px; max-width: 100%; }
 .owner-bar select { max-width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid #cfd6d2; border-radius: 6px; background: #fff; font: inherit; }
 .owner-bar.other { background: #fff8e8; border-bottom-color: #e0b24a; }
+.owner-bar.none .owner-bar-status { color: #6b7570; }
+.owner-bar-status { font-weight: 600; color: #1f2a24; }
+.owner-bar .owner-bar-change { flex: 0 0 auto; width: auto; padding: 4px 8px; border: 1px solid #cfd6d2; border-radius: 6px; background: #fff; color: #0d4a2e; font: inherit; cursor: pointer; }
 .tbl-filters input[type="email"], .tbl-filters input[aria-label="Search users"] { width: 280px; max-width: 100%; }
 .view-panel .tbl-card + .tbl-card { margin-top: 16px; }
 .user-tabs { display: flex; gap: 4px; padding: 0 24px; border-bottom: 1px solid #e3e8e5; background: #fff; }
@@ -1850,3 +1855,14 @@ tbody tr:hover td {
 .activity-app small { color: var(--text-muted); text-decoration: none; }
 .activity-more { text-align: center; padding: 10px 0; margin: 0; }
 .activity-foot { margin-top: 10px; }
+
+/* where the AI check of an application stands, in the lists */
+.ai-stage { display: grid; gap: 1px; margin-top: 6px; padding: 5px 8px; max-width: 230px; border-left: 3px solid #0b6b3a; border-radius: 6px; background: #ecfdf3; font-size: 0.74rem; line-height: 1.35; color: #14532d; }
+.ai-stage.paused, .ai-stage.waiting { border-left-color: #b45309; background: #fffbeb; color: #78350f; }
+.ai-stage span { color: var(--text-muted); }
+.report-fold-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 12px; border-radius: 6px; background: #eef5f1; color: #2f4a3c; font-size: .82rem; }
+/* soft entry for content that appears; opacity only so sticky and fixed bars stay put */
+@media (prefers-reduced-motion: no-preference) {
+  .admin-main > *, .detail-card > *, .report-section-fields, .report-section-fields .detail-entry { animation: content-in .18s ease-out; }
+}
+@keyframes content-in { from { opacity: 0; } }

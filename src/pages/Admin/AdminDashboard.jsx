@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { isPendingReview, STATUS_LABEL } from "../../lib/adminApi";
 import { onsiteStage } from "../../lib/onsite";
 import { ViewApplicationButton, Badge, MONTHS, OnsiteStage, ProgressRow, Waiting } from "./AdminParts";
+import AiStageTag, { useAiReviews } from "./AiStageTag";
 import PendingPayments from "./PendingPayments";
 
 const DAY = 86400000;
@@ -119,6 +120,7 @@ export default function AdminDashboard({ apps, onView, onOpenQueue }) {
   const { byStatus, queue, trend } = stats;
   const maxTrend = Math.max(...trend.map(t => t.value), 1);
   const oldest = queue[0]?.waitingDays ?? 0;
+  const aiReviews = useAiReviews(queue.slice(0, QUEUE_LIMIT).map(app => app.id));
 
   return (
     <div className="view-panel active">
@@ -182,6 +184,7 @@ export default function AdminDashboard({ apps, onView, onOpenQueue }) {
                     <td>
                       <Badge status={app.status} />
                       <OnsiteStage app={app} />
+                      <AiStageTag app={app} review={aiReviews[app.id]} />
                     </td>
                     <td>
                       <ViewApplicationButton app={app} onView={onView} label="Review" />

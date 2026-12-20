@@ -13,7 +13,8 @@ export function useAiQueue() {
   const [batch, setBatch] = useState(null);
   const control = useRef({ pending: [], stop: false, running: false });
 
-  async function run(apps) {
+  // options.after: an administrator confirmed another check of the one application given
+  async function run(apps, options) {
     if (control.current.running) return;
     const queue = { pending: [...apps], stop: false, running: true };
     control.current = queue;
@@ -26,7 +27,7 @@ export function useAiQueue() {
       const setPhase = phase => setBatch(current => (current.active[app.id] ? { ...current, active: { [app.id]: { app, phase, startedAt } } } : current));
       let outcome;
       try {
-        outcome = await checkApplicationForBatch(app, setPhase);
+        outcome = await checkApplicationForBatch(app, setPhase, options);
       } catch (error) {
         outcome = { state: "failed", message: error.message };
       }
@@ -49,7 +50,14 @@ export function useAiQueue() {
       // the finished review of an earlier run says nothing about this one
       const old = review?.status === "done" && Date.parse(review.finished_at) < activeStart;
       const filesDone = old ? 0 : (review?.result?.documents?.length ?? 0);
-      if (alive) setBatch(current => (current.active[activeId] ? { ...current, filesDone } : current));
+      const reading = !old && review?.status === "running";
+      // the first call to the AI service returns only after a whole slice of work, so the saved review tells earlier that it is checking
+      if (alive) setBatch(current => {
+        const item = current.active[activeId];
+        if (!item) return current;
+        const phase = item.phase === "eligibility" && (reading || filesDone > 0) ? "checking" : item.phase;
+        return { ...current, filesDone, active: { [activeId]: { ...item, phase } } };
+      });
     }, PROGRESS_MS);
     return () => {
       alive = false;
@@ -199,7 +207,7 @@ export function AiBatchStatus({ batch, onOpen, onCheckNext, onStop, onRetry }) {
           </button>
         )}
         {!batch.running && failed.length > 0 && (
-          <button type="button" className="topbar-btn primary" onClick={() => onRetry(failed.map(result => result.app))}>
+          <button type="button" className="topbar-btn primary" onClick={() => onRetry(failed.map(result => result.app), { retry: true })}>
             Try the failed again ({failed.length})
           </button>
         )}

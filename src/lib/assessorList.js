@@ -27,3 +27,9 @@ export function filterAssessors(assessors, { view = "all", query = "" } = {}) {
 const csvCell = value => `"${String(value ?? "").split('"').join('""')}"`;
 export const assessorsCsv = assessors =>
   ["Name,Role,Active", ...assessors.map(assessor => [csvCell(assessor.name), csvCell(assessor.role), assessor.active ? "yes" : "no"].join(","))].join(NEWLINE);
+
+export const ASSESSOR_COLUMNS = [
+  { header: "Name", width: 34, value: assessor => assessor.name },
+  { header: "Role", width: 34, value: assessor => assessor.role },
+  { header: "Status", width: 14, value: assessor => (assessor.active ? "Active" : "Inactive"), tone: assessor => (assessor.active ? "good" : "off") },
+];

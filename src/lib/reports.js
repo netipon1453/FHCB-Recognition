@@ -1,6 +1,6 @@
 // หน้าที่ของไฟล์นี้ โหลดและบันทึกรายงาน รวมทั้งประสานการสร้างร่างจากผลตรวจ
 import { FUNCTIONS_URL, supabase } from "./supabase";
-import { aiCoverage, buildAiFormDrafts, buildNarrativeFacts, buildOverallAiDraft, buildVerification, humanText, tellsHowReviewed } from "../../supabase/functions/_shared/reportDrafts.js";
+import { aiCoverage, applyNarrative, buildAiFormDrafts, buildNarrativeFacts, buildOverallAiDraft, buildVerification, humanText, tellsHowReviewed } from "../../supabase/functions/_shared/reportDrafts.js";
 export * from "../../supabase/functions/_shared/reportDrafts.js";
 
 const COLUMNS = "*";
@@ -91,14 +91,7 @@ export async function createAiDraftReport(app, review, { force = false } = {}) {
   if (!readNone) {
     const written = await composeReportText(app.id, buildNarrativeFacts(app, draft.verification, aiCoverage(review)));
     // refused here as well as by the service, so a text that says how the review was done never reaches a report
-    if (written && ![written.executive_summary, written.conclusion, ...(written.key_points ?? [])].some(tellsHowReviewed)) {
-      const points = (written.key_points ?? []).filter(Boolean);
-      const words = ["no", "one", "two", "three", "four", "five", "six"];
-      draft.summary = points.length
-        ? `${written.executive_summary}\n\nThe ${words[points.length] ?? points.length} point${points.length === 1 ? "" : "s"} that matter${points.length === 1 ? "s" : ""} most ${points.length === 1 ? "is" : "are"}:`
-        : written.executive_summary;
-      draft.verification = { ...draft.verification, conclusion: written.conclusion, ...(points.length ? { summaryPoints: points.join("\n") } : {}), narrative: "written" };
-    }
+    applyNarrative(draft, written);
   }
   const { data, error } = await supabase.from("application_reports").insert(draft)
     .select(COLUMNS)

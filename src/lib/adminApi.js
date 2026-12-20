@@ -149,6 +149,25 @@ function submittedAlerts(row) {
     });
 }
 
+// The latest AI check of an application, once it has ended: finished (the report drafts wait for an administrator) or broken off by a fault.
+export function aiAlerts(row) {
+  const review = row.aiReview;
+  if (!review?.finished_at) return [];
+  const failed = review.status === "failed";
+  // ended on purpose: by an administrator, or because a newer submission replaced it
+  if (failed && /stopped by an administrator|corrected application|no longer eligible/i.test(review.error ?? "")) return [];
+  // the bell has room for the two numbers that decide what to open first, not for the whole summary line
+  const counts = /Checked (\d+) files.*?(\d+) with problems/.exec(review.summary ?? "");
+  return [{
+    id: `${row.id}:ai:${review.id}`,
+    reviewId: review.id,
+    time: new Date(review.finished_at).getTime(),
+    kind: failed ? "ai_failed" : "ai",
+    text: failed ? "AI check stopped with an error" : "AI check finished · report draft ready",
+    detail: !failed && counts ? `${counts[2]} of ${counts[1]} files with problems` : "",
+  }];
+}
+
 function mapRow(row) {
   const f1 = row.form1 || {};
   const f2 = row.form2 || {};
@@ -198,6 +217,7 @@ function mapRow(row) {
         text: "Replied about the on-site visit",
         detail: item.scheduled_at ? dateTime(item.scheduled_at) : "",
       })),
+      ...aiAlerts(row),
       ...(payment.paid ? [{ id: `${row.id}:paid`, time: payment.time, kind: "paid", text: "Payment received", detail: payment.amount }] : []),
     ],
     noteCount: (row.noteEntries || []).length,
@@ -223,6 +243,15 @@ export async function fetchApplications() {
   if (eventsError) console.warn("Status history unavailable:", eventsError.message);
   const eventsById = {};
   (events || []).forEach(event => (eventsById[event.application_id] ??= []).push(event));
+
+  const { data: aiReviews, error: aiError } = await supabase
+    .from("ai_reviews")
+    .select("id, application_id, status, finished_at, error, summary:result->>summary")
+    .in("status", ["done", "failed"])
+    .order("finished_at", { ascending: true });
+  if (aiError) console.warn("AI checks unavailable:", aiError.message);
+  // ordered oldest first, so the newest one of each application is the one that stays
+  const aiById = Object.fromEntries((aiReviews || []).map(item => [item.application_id, item]));
 
   const { data: certificates, error: certificatesError } = await supabase
     .from("application_certificates")
@@ -283,7 +312,7 @@ export async function fetchApplications() {
   appointmentList.filter(item => item.responded_at && item.status !== "cancelled").forEach(item => (repliesById[item.application_id] ??= []).push(item));
 
   return data.map(row => ({
-    ...mapRow({ ...row, noteEntries: notesById[row.id], events: eventsById[row.id], extraHistory: extrasById[row.id], appointmentReplies: repliesById[row.id] }),
+    ...mapRow({ ...row, noteEntries: notesById[row.id], events: eventsById[row.id], extraHistory: extrasById[row.id], appointmentReplies: repliesById[row.id], aiReview: aiById[row.id] }),
     certificates: certificatesById[row.id] ?? [],
     appointment: appointmentById[row.id] ?? null,
     inspection: inspectionById[row.id] ?? { rounds: 0, last: null },
@@ -384,7 +413,8 @@ export async function resendUnsentEmails() {
   return { message: "The emails could not be queued. Please try again." };
 }
 
-export async function runAiReview(applicationId) {
+// "after" asks for another check of an application that already has one: the id of the latest check the administrator saw.
+export async function runAiReview(applicationId, after) {
   const { data } = await supabase.auth.getSession();
   if (!data.session) return { state: "error", message: "You are signed out." };
 
@@ -396,7 +426,7 @@ export async function runAiReview(applicationId) {
     const response = await fetch(`${FUNCTIONS_URL}/ai-review`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
-      body: JSON.stringify({ applicationId }),
+      body: JSON.stringify({ applicationId, ...(after && { after }) }),
     });
     const result = await response.json();
     if (!response.ok) return { state: "error", message: result.error || "Could not run the AI check.", retryable: response.status >= 500 || response.status === 429 };

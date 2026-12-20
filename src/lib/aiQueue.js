@@ -42,7 +42,8 @@ export function minutesLeft(elapsedMs, done, total) {
 // large file every time). A saved review tells how far it is; this answers whether nothing has moved for too long.
 export const STALL_MS = 10 * 60 * 1000;
 
-export const savedFiles = review => (review?.result?.documents?.length ?? 0) + Object.keys(review?.result?.buffered ?? {}).length;
+// Forms whose answers have been read count too: they are read after the last file.
+export const savedFiles = review => (review?.result?.documents?.length ?? 0) + Object.keys(review?.result?.buffered ?? {}).length + Object.keys(review?.result?.formReads ?? {}).length;
 
 export function createStallWatch(limit = STALL_MS) {
   let most = -1;

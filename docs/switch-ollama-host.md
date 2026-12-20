@@ -77,3 +77,16 @@ Secrets (Supabase: Edge Functions > Secrets):
 The limits that matter are the plan's requests and tokens per minute; the function waits them out instead of failing the file.
 
 Real applicant documents (CVs, degrees, photos) go to OpenAI's servers when this is on. Use it with sample data unless the council has approved it. Never keep the key in the repository.
+
+## Speed with a local model (for example Qwen 27B)
+
+What the website does on its own: it asks the model to answer without thinking first (Ollama and llama-server), caps the length of each answer, sends only as much text as the kind of document needs (repeated page headers once, then the first, last and most relevant pages), brings scanned pages down to 1600 pixels, and starts the next file as soon as one is done.
+
+| Secret | Suggested for one 27B machine | Why |
+|---|---|---|
+| `AI_FILE_CONCURRENCY` | the same number as the server's parallel slots (`PARALLEL`, 3 in `vast-llama-setup.sh`) | more only waits in the queue, and the wait counts against the time limit |
+| `MODEL_TIMEOUT_SECONDS` | `120` | the default of `60` for the OpenAI way is short for a 27B model |
+| `MAX_DOC_CHARS` | `10000` when a slot has 8192 tokens | the instructions use part of the slot too |
+| `AI_THINKING` | leave unset; `true` lets the model think again | much slower, may read difficult documents better |
+
+A PDF with text in it is turned into text by the function itself. Only pages that are pictures are read by the model, and those are the slow ones.

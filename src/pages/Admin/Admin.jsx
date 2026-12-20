@@ -1,7 +1,7 @@
 // หน้าที่ของไฟล์นี้ เป็นจุดรวมเส้นทางและสถานะส่วนกลางของแอดมิน รวมถึงคิวตรวจและคำสั่งตัดสิน
 import { useCallback, useEffect, useState } from "react";
 import AdminBell from "./AdminBell";
-import { useMatch, useNavigate } from "react-router-dom";
+import { useMatch, useNavigate, useSearchParams } from "react-router-dom";
 import { signOut, useAuth } from "../../lib/auth";
 import Page from "../../components/Page";
 import {
@@ -15,7 +15,7 @@ import {
   updateStatus,
   watchPayments,
 } from "../../lib/adminApi";
-import { downloadApplicationsCsv } from "../../lib/adminCsv";
+import { downloadApplicationsCsv, downloadApplicationsExcel } from "../../lib/adminCsv";
 import { aiBatchCandidates } from "../../lib/aiBatch";
 import { AiBatchStatus, AiQueueDialog, useAiQueue } from "./AiQueue";
 import { aiPassed } from "../../lib/aiFindings";
@@ -28,6 +28,7 @@ import { returnTextFor, sendCorrectionReport } from "../../lib/reports";
 import { fetchDefaultSignature, signatureSnapshot } from "../../lib/signatures";
 import { countBuckets } from "../../lib/workQueue";
 import { confirmAction } from "../../lib/notify";
+import AdminDatabase from "./AdminDatabase";
 import { askForDecision } from "./reviewDialogs";
 import AdminDashboard from "./AdminDashboard";
 import AdminApplication from "./AdminApplication";
@@ -57,6 +58,7 @@ const VIEW_TITLES = {
   signature: "Signatories",
   users: "Users",
   reset: "Data management",
+  database: "Database",
 };
 
 const VIEW_NOTES = {
@@ -65,6 +67,7 @@ const VIEW_NOTES = {
   signature: "The people who sign your documents",
   users: "Who has an account, and who can use these pages",
   reset: "Back up, restore or permanently delete data",
+  database: "Add, view, edit and delete table rows directly",
 };
 
 const NAV_GROUPS = [
@@ -84,6 +87,7 @@ const NAV_GROUPS = [
       { view: "signature", icon: "✍️", text: "Signatories" },
       { view: "users", icon: "👥", text: "Users" },
       { view: "reset", icon: "💾", text: "Data management", className: "" },
+      { view: "database", icon: "🗄️", text: "Database" },
     ],
   },
 ];
@@ -151,12 +155,21 @@ function useApplications(toast) {
 export default function Admin() {
   const { toasts, toast } = useToasts();
   const { apps, loaded, updatedAt, load, patchApp } = useApplications(toast);
-  const [view, setView] = useState("dashboard");
+  // the menu item lives in the address (?view=), so refresh, Back and shared links keep it
+  const [searchParams] = useSearchParams();
+  const asked = searchParams.get("view");
+  const view = NAV_GROUPS.some(group => group.items.some(item => item.view === asked)) ? asked : "dashboard";
   const [queueFilter, setQueueFilter] = useState({ bucket: "action", status: "", owner: "", search: "" });
   const { batch: aiBatch, run: runQueue, checkNext, stopAfterCurrent } = useAiQueue();
+  // a check that ended in this page shows in the bell at once, not only at the next regular refresh
+  const aiEnded = aiBatch?.results.length ?? 0;
+  useEffect(() => {
+    if (aiEnded) load().catch(error => console.error(error));
+  }, [aiEnded, load]);
   const [planningAi, setPlanningAi] = useState(false);
   const [emailFailures, setEmailFailures] = useState(null);
   const navigate = useNavigate();
+  const openFromBell = (id, alert) => navigate(`/admin/applications/${id}`, { state: alert?.kind === "ai" ? { aiReport: alert.reviewId } : null });
   const { session } = useAuth();
   const email = session?.user.email ?? "";
   const myId = session?.user.id ?? null;
@@ -198,10 +211,7 @@ export default function Admin() {
   }
 
   const opened = owned.find(app => app.id === openedId) ?? null;
-  const goTo = target => {
-    setView(target);
-    navigate("/admin");
-  };
+  const goTo = target => navigate(target === "dashboard" ? "/admin" : `/admin?view=${target}`);
   const needsAction = countBuckets(apps, onsiteStage).action;
 
   // skipFormCheck: the Return button of the AI check asks the applicant to fix documents only, and the administrator still reads and confirms
@@ -334,9 +344,10 @@ export default function Admin() {
     return true;
   }
 
-  function exportCsv(selectedApps) {
-    downloadApplicationsCsv(selectedApps);
-    toast("CSV exported successfully");
+  function exportApplications(selectedApps, format, scope) {
+    if (format === "csv") downloadApplicationsCsv(selectedApps);
+    else downloadApplicationsExcel(selectedApps, scope);
+    toast(`${format === "csv" ? "CSV" : "Excel file"} exported successfully`);
   }
 
   const openApplication = app => navigate(`/admin/applications/${app.id}`);
@@ -367,7 +378,11 @@ export default function Admin() {
                 {group.items.map(({ view: target, icon, text, className = "" }) => (
                   <a
                     key={target}
-                    onClick={() => goTo(target)}
+                    href={target === "dashboard" ? "/admin" : `/admin?view=${target}`}
+                    onClick={event => {
+                      event.preventDefault();
+                      goTo(target);
+                    }}
                     className={`${className}${!openedId && view === target ? " active" : ""}`.trim()}
                   >
                     <span className="nav-icon">{icon}</span> {text}
@@ -410,10 +425,11 @@ export default function Admin() {
                 app={opened}
                 aiChecking={Boolean(aiBatch?.active?.[opened.id])}
                 aiBatchRunning={Boolean(aiBatch?.running)}
+                aiQueued={Boolean(aiBatch?.running && aiBatch.apps.length > 1)}
                 aiResult={aiBatch?.results.find(result => result.app.id === opened.id)}
-                onResumeAi={() => runQueue(aiBatchCandidates([opened]))}
+                onResumeAi={after => runQueue(aiBatchCandidates([opened]), { after })}
                 onBack={() => navigate("/admin")}
-                bell={<AdminBell apps={apps} onOpen={id => navigate(`/admin/applications/${id}`)} />}
+                bell={<AdminBell apps={apps} onOpen={openFromBell} />}
                 onStatus={changeStatus}
                 onChanged={() => load().catch(error => console.error(error))}
                 team={team}
@@ -435,7 +451,7 @@ export default function Admin() {
                 <div className="topbar-left">
                   <div className="topbar-title">
                     <h1>{VIEW_TITLES[view]}</h1>
-                    <AdminBell apps={apps} onOpen={id => navigate(`/admin/applications/${id}`)} />
+                    <AdminBell apps={apps} onOpen={openFromBell} />
                   </div>
                   <p>
                     {VIEW_NOTES[view] ?? "Overview of all FHCB applications"} · Updated:{" "}
@@ -482,9 +498,10 @@ export default function Admin() {
                 </div>
               )}
               {view === "activity" && <AdminActivity apps={apps} onOpen={id => navigate(`/admin/applications/${id}`)} />}
-              {view === "reports" && <AdminReports apps={apps} onExport={exportCsv} />}
+              {view === "reports" && <AdminReports apps={owned} admins={team.admins} onExport={exportApplications} />}
               {view === "signature" && <AdminSignature />}
               {view === "reset" && <AdminData apps={apps} onDone={load} />}
+              {view === "database" && <AdminDatabase />}
             </>
           )}
         </main>

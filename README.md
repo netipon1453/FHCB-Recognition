@@ -120,7 +120,7 @@ select u.email from public.admins a join auth.users u on u.id = a.user_id;
 | `create-charge` | `supabase\functions\create-charge\index.ts` | **Verify JWT = เปิด** (ค่าเริ่มต้น) |
 | `payment-webhook` | `supabase\functions\payment-webhook\index.ts` | **Verify JWT = ปิด** (Omise เรียกเข้ามา ไม่มีล็อกอิน) |
 | `send-email` | `supabase\functions\send-email\index.ts` | **Verify JWT = ปิด** (ฐานข้อมูลเรียกเข้ามา) |
-| `ai-review` | `supabase\dashboard-paste\ai-review\index.ts` และเพิ่มไฟล์ที่สอง-สามใน editor ชื่อ `reportCicot.js`, `reportDrafts.js` จากโฟลเดอร์เดียวกัน | **Verify JWT = เปิด** |
+| `ai-review` | `supabase\dashboard-paste\ai-review\index.ts` และเพิ่มอีก 4 ไฟล์ใน editor ชื่อ `aiReading.js`, `formReading.js`, `reportCicot.js`, `reportDrafts.js` จากโฟลเดอร์เดียวกัน | **Verify JWT = เปิด** |
 
 ช่วยเปิดไฟล์ให้คัดลอกง่าย (เปลี่ยนชื่อไฟล์ตามตาราง):
 
@@ -359,6 +359,10 @@ PAYMENT_CURRENCY=usd
 - **ค่าที่ใส่:** `FHCB Recognition <noreply@โดเมน>`
 - **วิธีได้มา:** ทาง SMTP ใช้อีเมลเดียวกับ `SMTP_USER` ทาง Resend ใช้อีเมลบนโดเมนที่ยืนยันแล้วใน Resend
 
+##### `EMAIL_REPLY_TO` (ไม่ตั้งก็ได้)
+
+ที่อยู่ที่จะได้รับเมื่อผู้รับกด "ตอบกลับ" เช่น `no-reply@โดเมนของคุณ` ถ้าไม่ตั้ง คำตอบจะกลับไปที่ผู้ส่ง ส่วนการส่งผ่าน Gmail ที่อยู่ผู้ส่งจะเป็นบัญชี Gmail เสมอ ตั้งได้แค่ชื่อที่แสดงใน `EMAIL_FROM` เช่น `FHCB Recognition (No Reply) <บัญชี@gmail.com>`
+
 ##### `SMTP_HOST` และ `SMTP_PORT`
 - **คืออะไร:** ที่อยู่และพอร์ตของเซิร์ฟเวอร์ส่งอีเมล
 
@@ -439,7 +443,8 @@ PAYMENT_CURRENCY=usd
 | `OPENAI_BASE_URL` | ไม่ตั้งก็ได้ | `https://api.openai.com/v1` | เปลี่ยนเมื่อใช้บริการอื่นที่รองรับรูปแบบ OpenAI |
 | `AI_FILE_CONCURRENCY` | ไม่ตั้งก็ได้ | `1`, `2`, `3`, `4`, `6`, `8` | ค่าเริ่มต้น `4` ลดลงถ้าติดโควตา |
 | `MAX_DOC_CHARS` | ไม่ตั้งก็ได้ | `16000` | ค่าเริ่มต้นของทางนี้ |
-| `MODEL_TIMEOUT_SECONDS` | ไม่ตั้งก็ได้ | `60` | ค่าเริ่มต้นของทางนี้ |
+| `MODEL_TIMEOUT_SECONDS` | ไม่ตั้งก็ได้ | `60` | ค่าเริ่มต้นของทางนี้ โมเดลในเครื่องขนาด 27B แนะนำ `120` |
+| `AI_THINKING` | ไม่ตั้งก็ได้ | `true` | ให้โมเดลคิดก่อนตอบ (ช้าลงมาก) ปกติไม่ต้องตั้ง วิธีเร่งความเร็วดูใน `docs/switch-ollama-host.md` |
 
 ถ้าเคยใส่ชุดของ Ollama มาก่อน ให้ลบหรือแก้ `AI_FILE_CONCURRENCY`, `MAX_DOC_CHARS`, `MODEL_TIMEOUT_SECONDS` เพราะสองทางใช้ชื่อเดียวกัน
 

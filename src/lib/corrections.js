@@ -90,7 +90,7 @@ export function acceptForField(field) {
 export async function fetchCorrectionRequest(applicationId) {
   const { data: application, error } = await supabase
     .from("fhcb_applications")
-    .select("id, application_code, status, review_note, updated_at, form1, form2, form3, form4, form5, form6")
+    .select("id, application_code, status, review_note, created_at, updated_at, form1, form2, form3, form4, form5, form6")
     .eq("id", applicationId)
     .maybeSingle();
   if (error) console.error(error);

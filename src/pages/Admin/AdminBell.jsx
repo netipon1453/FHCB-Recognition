@@ -4,7 +4,7 @@ import { deleteAlerts, fetchMarks, markRead, markUnread, restoreAlerts } from ".
 
 const SHOW_DAYS = 14;
 const WAITING_DAYS = 3;
-const ICONS = { submitted: "📝", corrected: "🔁", paid: "💳", appointment: "📅" };
+const ICONS = { submitted: "📝", corrected: "🔁", paid: "💳", appointment: "📅", ai: "🤖", ai_failed: "⚠️" };
 
 const dayLabel = time => {
   const day = new Date(time).setHours(0, 0, 0, 0);
@@ -24,7 +24,8 @@ const ago = time => {
 };
 
 // The notification centre of the admin pages.
-//  - Unread / All: what the applicants did (a new application, corrections sent back, a payment, a reply about the on-site visit).
+//  - Unread / All: what the applicants did (a new application, corrections sent back, a payment, a reply about the on-site visit)
+//    and AI checks that ended (the report drafts are ready, or the check broke off).
 //    Each one is read or unread for this administrator, and the mark follows them to any browser.
 //  - Needs action: applications that have been waiting for a decision for a few days. It is not about being new, so it is not "read".
 export default function AdminBell({ apps, onOpen }) {
@@ -131,10 +132,10 @@ export default function AdminBell({ apps, onOpen }) {
     setOpen(!open);
   };
 
-  const go = (appId, alertId) => {
-    if (alertId) read_([alertId]);
+  const go = (appId, alert) => {
+    if (alert) read_([alert.id]);
     setOpen(false);
-    onOpen(appId);
+    onOpen(appId, alert);
   };
 
   return (
@@ -206,7 +207,7 @@ export default function AdminBell({ apps, onOpen }) {
                   <li key={alert.id}>
                     {heading && <div className="admin-bell-day">{day}</div>}
                     <div className="admin-bell-row">
-                    <button type="button" className={`admin-bell-item${unread ? " unread" : ""}`} onClick={() => go(alert.appId, alert.id)}>
+                    <button type="button" className={`admin-bell-item${unread ? " unread" : ""}`} onClick={() => go(alert.appId, alert)}>
                       <span className={`admin-bell-icon ${alert.kind}`} aria-hidden="true">{ICONS[alert.kind] ?? "•"}</span>
                       <span className="admin-bell-body">
                         <span className="admin-bell-what">

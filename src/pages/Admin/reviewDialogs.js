@@ -3,6 +3,7 @@ import Swal from "sweetalert2";
 import { fetchLatestAiReview } from "../../lib/adminApi";
 import { formReviewSummary } from "../../lib/formReviews";
 import { signatureReminder } from "../../lib/signatures";
+import { applicantIssues, reportWording } from "../../../supabase/functions/_shared/reportCicot.js";
 import { aiSummaryFor, collectReportInputs, documentSlots, findMissingDocuments } from "../../lib/reports";
 
 const GREEN = "#0b6b3a";
@@ -138,15 +139,18 @@ async function askForCorrection(app, subject) {
   const found = new Map();
   if (review?.status === "done") {
     (review.result?.documents ?? []).forEach(result => {
-      if (!result.readable || !result.issues?.length) return;
-      (app.docs || []).filter(doc => doc.name === result.file).forEach(doc => found.set(doc.field, result.issues.join(" ")));
+      // only what the applicant can correct is ticked and written as a reason
+      const issues = applicantIssues(result.issues).map(reportWording);
+      if (!result.readable || !issues.length) return;
+      (app.docs || []).filter(doc => doc.name === result.file).forEach(doc => found.set(doc.field, issues.join(" ")));
     });
   }
   // The answers of each form that the AI check found wrong (Form 1 to 6): those forms are ticked too.
   const aiForms = new Set();
   if (review?.status === "done") {
     const byForm = new Map();
-    (review.result?.forms ?? []).forEach(item => byForm.set(item.form, [...(byForm.get(item.form) ?? []), item.detail ? `${item.title} (${item.detail})` : item.title]));
+    // a point from reading a whole form is not ticked for the administrator: it is added only after being checked
+    (review.result?.forms ?? []).filter(item => item.source !== "read").forEach(item => byForm.set(item.form, [...(byForm.get(item.form) ?? []), item.detail ? `${item.title} (${item.detail})` : item.title]));
     byForm.forEach((list, no) => {
       if (flaggedForms.has(no)) return;
       aiForms.add(no);
@@ -290,7 +294,8 @@ async function approvalWarnings(app) {
     else if (review.status === "failed") warnings.push("The last AI document check failed.");
     else if (review.status === "running") warnings.push("The AI document check is still running.");
     else {
-      const points = collectReportInputs(app, review).fromAi.length;
+      const inputs = collectReportInputs(app, review);
+      const points = inputs.fromAi.length + inputs.toConfirm;
       if (points) warnings.push(`The AI check found ${points} point(s) to look at.`);
     }
   } catch (error) {
