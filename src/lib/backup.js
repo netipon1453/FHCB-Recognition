@@ -2,7 +2,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { supabase } from "./supabase";
 
-// Admin > Data management > Backup. A backup is ONE .zip file:
+// Admin > Database management > Backup. A backup is ONE .zip file:
 //   backup.json     every table (the export_backup function) and the list of the files
 //   files/<path>    each uploaded document, under the same path it has in storage
 // Restoring puts the rows back with the restore_backup function and uploads the files again. Rows with the same key are replaced and

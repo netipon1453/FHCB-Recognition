@@ -4,6 +4,8 @@ import Page from "../Page";
 import Copyright from "../Copyright";
 import { notifyWarning } from "../../lib/notify";
 import { unsaved } from "../../lib/unsaved";
+import { draft } from "../../lib/draft";
+import { supabase } from "../../lib/supabase";
 import "./FormKit.css";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -12,6 +14,14 @@ const sizeLabel = bytes =>
   bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 export default function FormShell({ name, title, description, applicationCode, applicationDate, organisation, children, footer }) {
+  // a saved application keeps the day it was started; only a brand new one shows today
+  const [startedAt, setStartedAt] = useState(null);
+  useEffect(() => {
+    if (applicationDate || !draft.id) return;
+    supabase.from("fhcb_applications").select("created_at").eq("id", draft.id).maybeSingle()
+      .then(({ data }) => setStartedAt(data?.created_at ?? null));
+  }, [applicationDate]);
+
   // Any edit inside the form marks it as unsaved; saving (or leaving the form) clears the mark.
   useEffect(() => {
     unsaved.clear();
@@ -46,7 +56,7 @@ export default function FormShell({ name, title, description, applicationCode, a
               <tr>
                 <td>{applicationCode || "New"}</td>
                 {organisation !== undefined && <td>{organisation || "-"}</td>}
-                <td>{new Date(applicationDate ?? Date.now()).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</td>
+                <td>{new Date(applicationDate ?? startedAt ?? Date.now()).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</td>
               </tr>
             </tbody>
           </table>

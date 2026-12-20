@@ -266,7 +266,7 @@ export async function fetchApplications() {
     .select("application_id, round, status, result, scheduled_at, created_at, responded_at, updated_at, sent_at");
   if (appointmentsError) console.warn("Appointments unavailable:", appointmentsError.message);
   const appointmentList = appointments || [];
-  // How the on-site assessment went so far: the number of rounds and the latest one (used by the CSV export).
+  // How the on-site assessment went so far: the number of rounds and the latest one (used by the Excel export).
   const inspectionById = {};
   appointmentList
     .filter(item => item.status !== "cancelled")

@@ -1,5 +1,4 @@
-// หน้าที่ของไฟล์นี้ ส่วนคำนวณของหน้ารายชื่อผู้ประเมิน: นับ กรอง ค้นหา เพิ่มหลายคนพร้อมกัน และส่งออก CSV (ไม่แตะฐานข้อมูล)
-const NEWLINE = String.fromCharCode(10);
+// หน้าที่ของไฟล์นี้ ส่วนคำนวณของหน้ารายชื่อผู้ประเมิน: นับ กรอง ค้นหา เพิ่มหลายคนพร้อมกัน และข้อมูลคอลัมน์ส่งออก (ไม่แตะฐานข้อมูล)
 
 
 export const VIEWS = [
@@ -23,10 +22,6 @@ export function filterAssessors(assessors, { view = "all", query = "" } = {}) {
     return words.every(word => text.includes(word));
   });
 }
-
-const csvCell = value => `"${String(value ?? "").split('"').join('""')}"`;
-export const assessorsCsv = assessors =>
-  ["Name,Role,Active", ...assessors.map(assessor => [csvCell(assessor.name), csvCell(assessor.role), assessor.active ? "yes" : "no"].join(","))].join(NEWLINE);
 
 export const ASSESSOR_COLUMNS = [
   { header: "Name", width: 34, value: assessor => assessor.name },

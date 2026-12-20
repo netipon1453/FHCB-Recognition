@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import Swal from "sweetalert2";
 import { TABLE_LABELS, fileName, makeBackup, readBackup, restoreBackup, saveBlob } from "../../lib/backup";
 
-// Admin > Data management > Backup and restore.
+// Admin > Database management > Backup and restore.
 const when = value => (value ? new Date(value).toLocaleString() : "unknown time");
 
 function CountList({ counts }) {
