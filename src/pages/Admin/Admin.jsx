@@ -499,7 +499,7 @@ export default function Admin() {
               {view === "activity" && <AdminActivity apps={apps} onOpen={id => openById(id)} />}
               {view === "reports" && <AdminReports apps={owned} admins={team.admins} onExport={exportApplications} />}
               {view === "signature" && <AdminSignature />}
-              {view === "reset" && <AdminData onDone={load} />}
+              {view === "reset" && <AdminData apps={apps} onDone={load} />}
             </>
           )}
         </main>
