@@ -341,7 +341,7 @@ export default function AdminApplication({ app, onBack, onStatus, onChanged, bel
       if (overall) openReport(overall.id);
       else setTab("ai");
       // used once: reloading the page must not jump again
-      navigate(location.pathname, { replace: true, state: null });
+      navigate(location.pathname, { replace: true, state: { from: location.state?.from } });
     });
     return () => {
       cancelled = true;

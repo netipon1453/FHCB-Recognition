@@ -97,7 +97,7 @@ function RequireUser({ children }) {
   const location = useLocation();
   if (!ready) return null;
   if (!session) {
-    return <Navigate to={signedOutOnPurpose ? "/login" : `/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+    return <Navigate to={signedOutOnPurpose ? "/login" : `/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   }
   return children;
 }
@@ -113,7 +113,7 @@ export function RedirectIfSignedIn({ children }) {
   if (!session) return children;
 
   const next = params.get("next");
-  const target = next && /^\/[\w/-]*$/.test(next) ? next : "/dashboard";
+  const target = next && /^\/(?!\/)[\w/-]*(\?[\w=&%.-]*)?$/.test(next) ? next : "/dashboard";
   return <Navigate to={admin ? "/admin" : target} replace />;
 }
 

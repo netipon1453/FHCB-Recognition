@@ -1,7 +1,7 @@
 // หน้าที่ของไฟล์นี้ เป็นจุดรวมเส้นทางและสถานะส่วนกลางของแอดมิน รวมถึงคิวตรวจและคำสั่งตัดสิน
 import { useCallback, useEffect, useState } from "react";
 import AdminBell from "./AdminBell";
-import { useMatch, useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useMatch, useNavigate, useSearchParams } from "react-router-dom";
 import { signOut, useAuth } from "../../lib/auth";
 import Page from "../../components/Page";
 import {
@@ -169,7 +169,6 @@ export default function Admin() {
   const [planningAi, setPlanningAi] = useState(false);
   const [emailFailures, setEmailFailures] = useState(null);
   const navigate = useNavigate();
-  const openFromBell = (id, alert) => navigate(`/admin/applications/${id}`, { state: alert?.kind === "ai" ? { aiReport: alert.reviewId } : null });
   const { session } = useAuth();
   const email = session?.user.email ?? "";
   const myId = session?.user.id ?? null;
@@ -177,6 +176,11 @@ export default function Admin() {
   const owned = withOwners(apps, team.assignments, team.admins);
   const myName = adminLabel(team.admins.find(admin => admin.user_id === myId)) || email;
   const openedId = useMatch("/admin/applications/:id")?.params.id;
+  const location = useLocation();
+  // "Back to list" returns to the list the first application was opened from
+  const from = openedId ? location.state?.from : location.pathname + location.search;
+  const openById = (id, state) => navigate(`/admin/applications/${id}`, { state: { ...state, from } });
+  const openFromBell = (id, alert) => openById(id, alert?.kind === "ai" ? { aiReport: alert.reviewId } : {});
   // On narrow screens the sidebar is a drawer opened by the Menu button (see Admin.css).
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -350,7 +354,7 @@ export default function Admin() {
     toast(`${format === "csv" ? "CSV" : "Excel file"} exported successfully`);
   }
 
-  const openApplication = app => navigate(`/admin/applications/${app.id}`);
+  const openApplication = app => openById(app.id);
 
   return (
     <Page name="admin">
@@ -428,7 +432,7 @@ export default function Admin() {
                 aiQueued={Boolean(aiBatch?.running && aiBatch.apps.length > 1)}
                 aiResult={aiBatch?.results.find(result => result.app.id === opened.id)}
                 onResumeAi={after => runQueue(aiBatchCandidates([opened]), { after })}
-                onBack={() => navigate("/admin")}
+                onBack={() => navigate(from ?? "/admin")}
                 bell={<AdminBell apps={apps} onOpen={openFromBell} />}
                 onStatus={changeStatus}
                 onChanged={() => load().catch(error => console.error(error))}
@@ -439,7 +443,7 @@ export default function Admin() {
               <div className="view-panel active">
                 <p>{loaded ? "This application could not be found." : "Loading…"}</p>
                 {loaded && (
-                  <button className="topbar-btn ghost" onClick={() => navigate("/admin")}>
+                  <button className="topbar-btn ghost" onClick={() => navigate(from ?? "/admin")}>
                     ← Back to list
                   </button>
                 )}
@@ -468,7 +472,7 @@ export default function Admin() {
               {view === "dashboard" && (
                 <>
                   {aiBatch && (
-                    <AiBatchStatus batch={aiBatch} onOpen={id => navigate(`/admin/applications/${id}`)} onCheckNext={checkNext} onStop={stopAfterCurrent} onRetry={runQueue} />
+                    <AiBatchStatus batch={aiBatch} onOpen={id => openById(id)} onCheckNext={checkNext} onStop={stopAfterCurrent} onRetry={runQueue} />
                   )}
                   {planningAi && (
                     <AiQueueDialog
@@ -497,7 +501,7 @@ export default function Admin() {
                   <AdminAssessors />
                 </div>
               )}
-              {view === "activity" && <AdminActivity apps={apps} onOpen={id => navigate(`/admin/applications/${id}`)} />}
+              {view === "activity" && <AdminActivity apps={apps} onOpen={id => openById(id)} />}
               {view === "reports" && <AdminReports apps={owned} admins={team.admins} onExport={exportApplications} />}
               {view === "signature" && <AdminSignature />}
               {view === "reset" && <AdminData apps={apps} onDone={load} />}
