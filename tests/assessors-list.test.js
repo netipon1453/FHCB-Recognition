@@ -2,7 +2,7 @@
 // Run with: npm test   (no network, no database)
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { assessorsCsv, countViews, filterAssessors } from "../src/lib/assessorList.js";
+import { countViews, filterAssessors } from "../src/lib/assessorList.js";
 
 const list = [
   { id: "1", name: "Dr. Jane Doe", role: "Lead assessor", active: true },
@@ -17,10 +17,5 @@ describe("assessor list", () => {
     assert.deepEqual(filterAssessors(list, { view: "inactive" }).map(a => a.id), ["2"]);
     assert.deepEqual(filterAssessors(list, { query: "lead jane" }).map(a => a.id), ["1"]);
     assert.deepEqual(filterAssessors(list, { view: "active", query: "ali" }), []);
-  });
-
-  test("csv quotes cells", () => {
-    const csv = assessorsCsv([{ name: 'A "B"', role: "x, y", active: true }]);
-    assert.equal(csv, 'Name,Role,Active\n"A ""B""","x, y",yes');
   });
 });

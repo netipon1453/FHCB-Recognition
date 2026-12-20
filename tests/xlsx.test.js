@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { strFromU8, unzipSync } from "fflate";
 import { ASSESSOR_COLUMNS } from "../src/lib/assessorList.js";
-import { buildWorkbook, columnName, excelDay } from "../src/lib/xlsx.js";
+import { buildWorkbook, columnName, datedName, excelDay } from "../src/lib/xlsx.js";
 
 const open = bytes => Object.fromEntries(Object.entries(unzipSync(bytes)).map(([path, data]) => [path, strFromU8(data)]));
 
@@ -13,6 +13,10 @@ describe("excel export", () => {
     assert.equal(excelDay(Date.parse("2026-12-03T20:00:00Z")), 46360); // 4 December in Thailand
     assert.equal(excelDay(null), null);
     assert.equal(excelDay(undefined), null);
+  });
+
+  it("dates file names in Thailand", () => {
+    assert.equal(datedName("assessors", "xlsx", new Date("2026-12-03T20:00:00Z")), "assessors_2026-12-04.xlsx");
   });
 
   it("writes every text as text, so nothing runs as a formula, and keeps XML valid", () => {

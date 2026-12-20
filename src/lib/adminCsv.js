@@ -1,28 +1,7 @@
-// หน้าที่ของไฟล์นี้ แปลงรายการใบสมัครเป็นไฟล์ Excel ที่จัดรูปแบบแล้ว หรือ CSV สำหรับดาวน์โหลดจากหน้าแอดมิน
+// หน้าที่ของไฟล์นี้ แปลงรายการใบสมัครเป็นไฟล์ Excel ที่จัดรูปแบบแล้ว สำหรับดาวน์โหลดจากหน้าแอดมิน
 import { STATUS_LABEL } from "./adminApi";
 import { isCertificateValid } from "./certificates";
-import { XLSX_TYPE, buildWorkbook, excelDay, exportStamp, saveFile } from "./xlsx";
-
-const HEADERS = [
-  "Reference",
-  "Organisation",
-  "Type",
-  "Country",
-  "Contact",
-  "Email",
-  "Submitted",
-  "Payment",
-  "Amount",
-  "Status",
-  "Certificate no.",
-  "Certificate type",
-  "Certificate issued",
-  "On-site rounds",
-  "Last on-site date",
-  "Last on-site result",
-];
-
-const dateText = value => (value ? new Date(value).toLocaleDateString("en-GB") : "");
+import { XLSX_TYPE, buildWorkbook, datedName, excelDay, exportStamp, saveFile } from "./xlsx";
 
 // The certificate that is valid now (see lib/certificates.js); empty when the application holds none.
 function currentCertificate(app) {
@@ -35,41 +14,6 @@ function lastOnsiteResult(last) {
   if (last.result === "pass") return "Passed";
   if (last.result === "fail") return "Not passed";
   return last.status === "confirmed" ? "Scheduled" : "Date to be arranged";
-}
-
-const toRow = app => [
-  app.ref,
-  app.org,
-  app.type,
-  app.country,
-  app.contact,
-  app.email,
-  app.submitted,
-  app.payment.label,
-  app.payment.amount,
-  STATUS_LABEL[app.status],
-  currentCertificate(app)?.number ?? "",
-  currentCertificate(app) ? (currentCertificate(app).kind === "full" ? "Full" : "Provisional") : "",
-  dateText(currentCertificate(app)?.issued_at),
-  app.inspection?.rounds || "",
-  dateText(app.inspection?.last?.scheduled_at),
-  lastOnsiteResult(app.inspection?.last),
-];
-
-// A cell that starts with = + - @ would run as a formula when opened in Excel, so it is marked as plain text.
-const FORMULA_START = /^[=+\-@\t\r]/;
-
-const quote = cell => {
-  const text = String(cell ?? "");
-  return `"${(FORMULA_START.test(text) ? "'" + text : text).replace(/"/g, '""')}"`;
-};
-
-const BOM = String.fromCharCode(0xfeff);
-
-export function downloadApplicationsCsv(apps) {
-  const csv = [HEADERS, ...apps.map(toRow)].map(row => row.map(quote).join(",")).join("\r\n");
-  // The byte order mark makes Excel read the file as UTF-8, so Thai and Arabic names stay intact.
-  saveFile([BOM, csv], "text/csv;charset=utf-8", "halal_applications.csv");
 }
 
 const TONE = { pending: "waiting", review: "waiting", correction: "fix", onsite: "info", onsite_failed: "bad", approved: "good", rejected: "bad" };
@@ -109,5 +53,5 @@ export function downloadApplicationsExcel(apps, scope = "") {
     columns: COLUMNS,
     rows: apps,
   });
-  saveFile([workbook], XLSX_TYPE, "halal_applications.xlsx");
+  saveFile([workbook], XLSX_TYPE, datedName("halal_applications", "xlsx"));
 }

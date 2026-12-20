@@ -1,4 +1,4 @@
-// หน้าที่ของไฟล์นี้ สร้างไฟล์ Excel (.xlsx) ที่จัดรูปแบบแล้วจากตารางข้อมูล และสั่งดาวน์โหลด (CSV เก็บสีและความกว้างคอลัมน์ไม่ได้)
+// หน้าที่ของไฟล์นี้ สร้างไฟล์ Excel (.xlsx) ที่จัดรูปแบบแล้วจากตารางข้อมูล และสั่งดาวน์โหลด
 import { strToU8, zipSync } from "fflate";
 
 export const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -100,6 +100,9 @@ export function buildWorkbook({ sheetName, title, subtitle, columns, rows }) {
   };
   return zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, strToU8(text)])));
 }
+
+// halal_applications_2026-12-20.xlsx, dated in Thailand
+export const datedName = (name, extension, now = new Date()) => `${name}_${now.toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" })}.${extension}`;
 
 export function saveFile(parts, type, name) {
   const url = URL.createObjectURL(new Blob(parts, { type }));

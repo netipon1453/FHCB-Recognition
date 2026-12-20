@@ -11,7 +11,7 @@ export const ACTIVITY_TYPES = [
   { key: "document", label: "Reports and certificates", icon: "📄" },
   { key: "onsite", label: "On-site", icon: "🏢" },
   { key: "note", label: "Notes", icon: "🗒️" },
-  { key: "system", label: "Data management", icon: "💾" },
+  { key: "system", label: "Database management", icon: "💾" },
 ];
 
 const STATUS = {

@@ -1,8 +1,8 @@
-// หน้าที่ของไฟล์นี้ จัดการรายชื่อผู้ประเมินสำหรับการตรวจสถานที่ (ตาราง ค้นหา กรองตามสถานะ เพิ่มหลายคน ส่งออก CSV)
+// หน้าที่ของไฟล์นี้ จัดการรายชื่อผู้ประเมินสำหรับการตรวจสถานที่ (ตาราง ค้นหา กรองตามสถานะ เพิ่มหลายคน ส่งออก Excel)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Swal from "sweetalert2";
-import { ASSESSOR_COLUMNS, assessorsCsv, countViews, filterAssessors, VIEWS } from "../../lib/assessorList";
-import { XLSX_TYPE, buildWorkbook, exportStamp, saveFile } from "../../lib/xlsx";
+import { ASSESSOR_COLUMNS, countViews, filterAssessors, VIEWS } from "../../lib/assessorList";
+import { XLSX_TYPE, buildWorkbook, datedName, exportStamp, saveFile } from "../../lib/xlsx";
 import { listAssessors, removeAssessor, saveAssessor } from "../../lib/assessors";
 
 const muted = { fontSize: "0.8rem", color: "var(--text-muted)" };
@@ -158,10 +158,6 @@ export default function AdminAssessors() {
   const counts = useMemo(() => countViews(state.assessors), [state.assessors]);
   const rows = useMemo(() => filterAssessors(state.assessors, { view, query }), [state.assessors, view, query]);
 
-  function exportCsv() {
-    saveFile(["\uFEFF" + assessorsCsv(state.assessors)], "text/csv;charset=utf-8", "assessors.csv");
-  }
-
   function exportExcel() {
     const workbook = buildWorkbook({
       sheetName: "Assessors",
@@ -170,7 +166,7 @@ export default function AdminAssessors() {
       columns: ASSESSOR_COLUMNS,
       rows: state.assessors,
     });
-    saveFile([workbook], XLSX_TYPE, "assessors.xlsx");
+    saveFile([workbook], XLSX_TYPE, datedName("assessors", "xlsx"));
   }
 
   if (state.unavailable) {
@@ -195,9 +191,6 @@ export default function AdminAssessors() {
         <input className="notes-area" style={{ ...field, flex: "1 1 200px", width: "auto", maxWidth: 320 }} value={query} placeholder="Search name or role" onChange={event => setQuery(event.target.value)} />
         <button className="topbar-btn ghost" onClick={exportExcel} disabled={!state.assessors.length}>
           ⬇️ Export Excel
-        </button>
-        <button className="topbar-btn ghost" onClick={exportCsv} disabled={!state.assessors.length} title="Plain text, for importing into other systems">
-          CSV
         </button>
         {!adding && (
           <button className="topbar-btn primary" onClick={() => setAdding(true)}>

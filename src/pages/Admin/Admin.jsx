@@ -15,7 +15,7 @@ import {
   updateStatus,
   watchPayments,
 } from "../../lib/adminApi";
-import { downloadApplicationsCsv, downloadApplicationsExcel } from "../../lib/adminCsv";
+import { downloadApplicationsExcel } from "../../lib/adminCsv";
 import { aiBatchCandidates } from "../../lib/aiBatch";
 import { AiBatchStatus, AiQueueDialog, useAiQueue } from "./AiQueue";
 import { aiPassed } from "../../lib/aiFindings";
@@ -56,7 +56,7 @@ const VIEW_TITLES = {
   reports: "Reports & Analytics",
   signature: "Signatories",
   users: "Users",
-  reset: "Data management",
+  reset: "Database management",
 };
 
 const VIEW_NOTES = {
@@ -83,7 +83,7 @@ const NAV_GROUPS = [
       { view: "reports", icon: "📈", text: "Reports & Analytics" },
       { view: "signature", icon: "✍️", text: "Signatories" },
       { view: "users", icon: "👥", text: "Users" },
-      { view: "reset", icon: "💾", text: "Data management", className: "" },
+      { view: "reset", icon: "💾", text: "Database management", className: "" },
     ],
   },
 ];
@@ -344,10 +344,9 @@ export default function Admin() {
     return true;
   }
 
-  function exportApplications(selectedApps, format, scope) {
-    if (format === "csv") downloadApplicationsCsv(selectedApps);
-    else downloadApplicationsExcel(selectedApps, scope);
-    toast(`${format === "csv" ? "CSV" : "Excel file"} exported successfully`);
+  function exportApplications(selectedApps, scope) {
+    downloadApplicationsExcel(selectedApps, scope);
+    toast("Excel file exported successfully");
   }
 
   const openApplication = app => openById(app.id);

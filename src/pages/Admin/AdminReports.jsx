@@ -1,4 +1,4 @@
-// หน้าที่ของไฟล์นี้ แสดงภาพรวมและสถิติของใบสมัครตามปีและประเทศ พร้อมส่งออกรายการเป็น Excel หรือ CSV
+// หน้าที่ของไฟล์นี้ แสดงภาพรวมและสถิติของใบสมัครตามปีและประเทศ พร้อมส่งออกรายการเป็น Excel
 import { useMemo, useState } from "react";
 import { countriesOf, duration, monthOf, summarize, yearsOf } from "../../lib/analytics";
 import { adminLabel } from "../../lib/team";
@@ -141,11 +141,8 @@ export default function AdminReports({ apps, admins = [], onExport }) {
           </label>
         </div>
         <div className="analytics-exports">
-          <button type="button" className="topbar-btn primary" onClick={() => onExport(report.selected, "xlsx", `${year} · ${country || "All countries"}`)} disabled={!total}>
+          <button type="button" className="topbar-btn primary" onClick={() => onExport(report.selected, `${year} · ${country || "All countries"}`)} disabled={!total}>
             Export Excel ({total})
-          </button>
-          <button type="button" className="topbar-btn ghost" onClick={() => onExport(report.selected, "csv")} disabled={!total} title="Plain text, for importing into other systems">
-            CSV
           </button>
         </div>
       </div>

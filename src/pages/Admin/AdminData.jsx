@@ -3,7 +3,7 @@ import { useState } from "react";
 import AdminBackup from "./AdminBackup";
 import AdminDatabase from "./AdminDatabase";
 
-// Admin > Data management: backup and restore, and editing table rows.
+// Admin > Database management: backup and restore, and editing table rows.
 export default function AdminData({ onDone }) {
   const [tab, setTab] = useState("backup");
   return (
